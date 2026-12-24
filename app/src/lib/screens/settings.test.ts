@@ -78,6 +78,21 @@ describe('Settings > game, graphics, audio, language', () => {
     expect(screen.getByText('The Blockheads (unknown build)')).toBeVisible();
   });
 
+  it('switches AI control, off for older configurations', async () => {
+    const old = makeConfig();
+    delete (old as Partial<typeof old>).agent_control;
+    store.config = old;
+    render(SettingsGame);
+    const control = screen.getByRole('switch', { name: 'Let AI tools steer blockheads' });
+    expect(control).not.toBeChecked();
+    await fireEvent.click(control);
+    await waitFor(() => expect(mock.api.saveConfig).toHaveBeenCalledWith(expect.objectContaining({ agent_control: true })));
+    await waitFor(() => expect(control).toBeChecked());
+    for (const q of ['claude', 'mcp', 'yapay zeka', 'агент', 'жи']) {
+      expect(searchSettings(q).map((s) => s.id), q).toContain('set-game-agent');
+    }
+  });
+
   it('saves graphics, audio, language and theme right away', async () => {
     render(SettingsGraphics);
     await fireEvent.click(screen.getByRole('radio', { name: 'Fullscreen' }));

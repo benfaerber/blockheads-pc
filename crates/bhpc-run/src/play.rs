@@ -120,6 +120,8 @@ pub struct PlayConfig {
     pub open_uri: Option<String>,
     /// A game in a window of its own listens to the launcher on stdin (`--control`): today `mods-reload` only.
     pub control: bool,
+    /// Agent control (`--agent`): the loopback port other programs steer blockheads through (`agentctl`).
+    pub agent_port: Option<u16>,
 }
 
 impl PlayConfig {
@@ -162,6 +164,7 @@ impl PlayConfig {
             embed: None,
             open_uri: None,
             control: false,
+            agent_port: None,
         }
     }
 }
@@ -1165,6 +1168,17 @@ fn boot(
     // Dev-only proof of the host ObjC hooks (`objchook`): BHPC_DEV_OBJC_HOOKS=1.
     let dev_hooks =
         std::env::var_os("BHPC_DEV_OBJC_HOOKS").is_some_and(|v| v == "1").then(|| dev_objc_hooks(&mut sess)).flatten();
+    let agent = cfg.agent_port.and_then(|port| {
+        let app_base = sess.linker.modules().iter().find(|m| m.name.ends_with("libApplication.so")).map(|m| m.bias);
+        let export = |n: &str| sess.linker.modules().iter().find_map(|m| m.export(n));
+        crate::agent::Agent::start(port, &export, app_base)
+            .inspect_err(|e| eprintln!("[agent] AI control is off: {e}"))
+            .ok()
+            .map(Arc::new)
+    });
+    if let Some(a) = &agent {
+        a.install(&mut sess.cpu);
+    }
     // The client mod loader (`modglue`): hooks installed now, the rest retried from the frame hook.
     let mod_glue = cfg.mods.clone().and_then(|opts| {
         let rt = crate::objchook::Runtime::resolve(|n| sess.linker.modules().iter().find_map(|m| m.export(n)))
@@ -1229,9 +1243,13 @@ fn boot(
             retry = None;
         }
         let glue = mod_glue.clone().map(|g| (g, Mutex::new(Instant::now())));
+        let agent = agent.clone();
         gles.set_frame_hook(Arc::new(move |c| {
             bhpc_cpu::hostspot::note("input queue");
             q.drain(c);
+            if let Some(a) = &agent {
+                a.frame(c);
+            }
             if let Some((g, last)) = &glue {
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
                 if g.hooks.waiting() > 0 && last.elapsed() >= Duration::from_secs(1) {

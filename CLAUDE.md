@@ -242,6 +242,15 @@ Umbrella rules: `../AGENTS.md`.
   in the blockhead drawing function at `libApplication.so + 0xc00780`, 1.7.6). Held items are only drawn while used.
   e2e: `scripts/e2e-native.sh` (the world is random: the script digs on four sides and checks the skin by pixels).
 
+## Agent control (`docs/agent.md`)
+- `bhpc-run --agent` (launcher: "Let AI tools steer blockheads") opens a loopback JSON-lines port; `bhpc-run agent
+  ...` is its CLI and `bhpc-run agent mcp` its MCP server. Protocol, server, client, CLI and MCP live in
+  `agentctl.rs`/`agentcli.rs`/`agentmcp.rs` (covered); `agent.rs` (play build) runs the commands on t0 from the frame hook.
+- Steer through the methods a tap uses (`queueActionWithGoalPos:...` with the interaction
+  `currentInteractionTypeForTile:...` chose). `-[World queueBlockheadAIActionToTile:...]` is the game's own idle AI:
+  called from the host it queued nothing (its `isAI` actions were refused for the player's blockhead).
+- Try it headless: start a scratch world with `--agent --agent-port N`, then `bhpc-run agent --port N look`.
+
 ## Frame watchdog (hang reports)
 - Play mode logs `[hang]` lines when no frame was presented for 10 s (`bhpc-run/src/hang.rs`): every guest thread's
   last place from `bhpc_bionic::spots` (waiting in a scheduler wait, left one = host code, or running guest code at a

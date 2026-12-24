@@ -1,0 +1,239 @@
+use std::io::{BufRead, BufReader, Write};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::Arc;
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use serde_json::{json, Value};
+
+use crate::agentctl::{port_from_args, Client, Command, Inbox, Report, Server, Session, DEFAULT_PORT, MAX_RADIUS};
+
+/// A stand-in for the game: answers the commands of a [`Server`] from a thread, as the frame hook does.
+pub(crate) struct FakeGame {
+    pub(crate) port: u16,
+    busy: Arc<AtomicU32>,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl FakeGame {
+    pub(crate) fn start() -> FakeGame {
+        let server = Server::start(0, Duration::from_secs(5)).unwrap();
+        let port = server.port();
+        let (busy, stop) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicBool::new(false)));
+        let (busy_in, stop_in) = (busy.clone(), stop.clone());
+        let thread = std::thread::spawn(move || {
+            while !stop_in.load(Ordering::Relaxed) {
+                server.inbox().serve(|command| FakeGame::answer(command, &busy_in));
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        });
+        FakeGame { port, busy, stop, thread: Some(thread) }
+    }
+
+    /// The next `polls` status answers say the blockhead is busy.
+    pub(crate) fn keep_busy(&self, polls: u32) {
+        self.busy.store(polls, Ordering::Relaxed);
+    }
+
+    fn answer(command: &Command, busy: &AtomicU32) -> Result<Value, String> {
+        if let Some(who) = command.who().filter(|w| *w != "JULIA") {
+            return Err(format!("no blockhead is called {who}"));
+        }
+        Ok(match command {
+            Command::Blockheads => json!({ "blockheads": [{ "name": "JULIA" }] }),
+            Command::Status { .. } => {
+                let left = busy.load(Ordering::Relaxed);
+                busy.store(left.saturating_sub(1), Ordering::Relaxed);
+                json!({ "name": "JULIA", "idle": left == 0 })
+            }
+            Command::Look { radius, .. } => json!({
+                "name": "JULIA", "x": 10, "y": 20, "left": 9, "top": 21, "note": format!("radius {radius}"),
+                "rows": ["..a", "a@a", "bbb"],
+                "legend": { ".": "air", "a": "dirt" },
+                "objects": [{ "kind": "Chest", "x": 9, "y": 20 }],
+            }),
+            Command::Inventory { .. } => json!({ "slots": [] }),
+            Command::Go { x, y, .. } | Command::Act { x, y, .. } => json!({ "queued": true, "x": x, "y": y }),
+            Command::Select { slot, .. } => json!({ "selected_slot": slot }),
+            Command::Use { .. } | Command::Stop { .. } => json!({ "idle": true }),
+        })
+    }
+}
+
+impl Drop for FakeGame {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        let _ = self.thread.take().map(JoinHandle::join);
+    }
+}
+
+/// A port where one connection gets `reply` (after its first line) and is then closed.
+fn scripted(reply: &'static str) -> u16 {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(stream.try_clone().unwrap()).read_line(&mut line).unwrap();
+        stream.write_all(reply.as_bytes()).unwrap();
+    });
+    port
+}
+
+fn free_port() -> u16 {
+    TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap().port()
+}
+
+fn s(args: &[&str]) -> Vec<String> {
+    args.iter().map(|a| a.to_string()).collect()
+}
+
+#[test]
+fn the_port_is_the_default_unless_given() {
+    assert_eq!(port_from_args(&s(&["--agent"])), DEFAULT_PORT);
+    assert_eq!(port_from_args(&s(&["--agent", "--agent-port", "5000"])), 5000);
+    assert_eq!(port_from_args(&s(&["--agent-port", "nope"])), DEFAULT_PORT);
+    assert_eq!(port_from_args(&s(&["--agent-port"])), DEFAULT_PORT);
+}
+
+#[test]
+fn commands_survive_the_trip_through_json() {
+    let who = Some("JULIA".to_string());
+    let all = [
+        Command::Blockheads,
+        Command::Status { who: None },
+        Command::Look { who: who.clone(), radius: 5 },
+        Command::Inventory { who: who.clone() },
+        Command::Go { who: None, x: 11325, y: 521 },
+        Command::Act { who: who.clone(), x: -3, y: 4 },
+        Command::Select { who: who.clone(), slot: 2 },
+        Command::Use { who: who.clone() },
+        Command::Stop { who: who.clone() },
+    ];
+    for command in all {
+        let json = command.to_json();
+        assert_eq!(Command::from_json(&json), Ok(command.clone()), "{json}");
+        assert_eq!(command.who(), json.get("blockhead").and_then(Value::as_str));
+    }
+}
+
+#[test]
+fn bad_requests_say_what_is_wrong() {
+    let err = |v: Value| Command::from_json(&v).unwrap_err();
+    assert!(err(json!({})).contains("no \"cmd\""));
+    assert!(err(json!({ "cmd": "fly" })).contains("unknown command \"fly\""));
+    assert!(err(json!({ "cmd": "go", "x": 1 })).contains("whole number \"y\""));
+    assert!(err(json!({ "cmd": "go", "x": 1.5, "y": 2 })).contains("whole number \"x\""));
+    assert!(err(json!({ "cmd": "go", "x": 5_000_000_000_i64, "y": 2 })).contains("\"x\""));
+    assert!(err(json!({ "cmd": "select", "slot": -1 })).contains("\"slot\""));
+}
+
+#[test]
+fn the_look_radius_has_a_default_and_limits() {
+    let radius = |v: Value| match Command::from_json(&v) {
+        Ok(Command::Look { radius, .. }) => radius,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(radius(json!({ "cmd": "look" })), 8);
+    assert_eq!(radius(json!({ "cmd": "look", "radius": 0 })), 1);
+    assert_eq!(radius(json!({ "cmd": "look", "radius": 1000 })), MAX_RADIUS);
+}
+
+#[test]
+fn a_command_nobody_serves_in_time_is_dropped() {
+    let inbox = Inbox::default();
+    let late = inbox.submit(Command::Blockheads, Duration::from_millis(20)).unwrap_err();
+    assert!(late.contains("did not answer"), "{late}");
+    let mut ran = 0;
+    inbox.serve(|_| {
+        ran += 1;
+        Ok(Value::Null)
+    });
+    assert_eq!(ran, 0, "an expired command must not run later");
+}
+
+#[test]
+fn the_game_answers_over_the_socket() {
+    let game = FakeGame::start();
+    let mut client = Client::connect(game.port).unwrap();
+    let went = client.request(&Command::Go { who: None, x: 3, y: 4 }).unwrap();
+    assert_eq!(went, json!({ "queued": true, "x": 3, "y": 4 }));
+    let refused = client.request(&Command::Status { who: Some("NOBODY".into()) }).unwrap_err();
+    assert_eq!(refused, "no blockhead is called NOBODY");
+
+    let mut raw = TcpStream::connect((Ipv4Addr::LOCALHOST, game.port)).unwrap();
+    raw.write_all(b"this is not json\n{\"cmd\":\"fly\"}\n").unwrap();
+    let mut lines = BufReader::new(raw).lines();
+    let first: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+    assert_eq!(first["ok"], false);
+    assert!(first["error"].as_str().unwrap().contains("not JSON"), "{first}");
+    let second: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+    assert!(second["error"].as_str().unwrap().contains("unknown command"), "{second}");
+}
+
+#[test]
+fn a_client_without_a_game_says_so() {
+    let port = free_port();
+    let Err(e) = Client::connect(port) else { panic!("connected to nothing") };
+    assert!(e.contains(&format!("port {port}")) && e.contains("AI control"), "{e}");
+    let Err(e) = Session::open(port) else { panic!("opened a session with nothing") };
+    assert!(e.contains("no game is listening"), "{e}");
+}
+
+#[test]
+fn odd_answers_are_errors_or_empty() {
+    let mut closed = Client::connect(scripted("")).unwrap();
+    assert_eq!(closed.request(&Command::Blockheads).unwrap_err(), "the game closed the connection");
+    let mut vague = Client::connect(scripted("{\"ok\":false}\n")).unwrap();
+    assert_eq!(vague.request(&Command::Blockheads).unwrap_err(), "refused");
+    let mut bare = Client::connect(scripted("{\"ok\":true}\n")).unwrap();
+    assert_eq!(bare.request(&Command::Blockheads).unwrap(), Value::Null);
+}
+
+#[test]
+fn waiting_ends_when_the_blockhead_is_idle_or_time_is_up() {
+    let game = FakeGame::start();
+    let mut client = Client::connect(game.port).unwrap();
+    game.keep_busy(3);
+    let done = client.wait_idle(Some("JULIA"), Duration::from_secs(10), Duration::from_millis(1)).unwrap();
+    assert_eq!(done["idle"], true);
+    game.keep_busy(u32::MAX);
+    let still = client.wait_idle(None, Duration::from_millis(30), Duration::from_millis(5)).unwrap();
+    assert_eq!(still["idle"], false);
+    assert!(client.wait_idle(Some("NOBODY"), Duration::from_secs(1), Duration::from_millis(1)).is_err());
+}
+
+#[test]
+fn a_look_is_reported_as_a_map() {
+    let look = json!({
+        "name": "JULIA", "x": 10, "y": 20, "left": 9, "top": 21,
+        "rows": ["..a", "a@a", "bbb"],
+        "legend": { ".": "air", "a": "dirt" },
+        "objects": [{ "kind": "Chest", "x": 9, "y": 20 }],
+    });
+    let text = Report(&look).text();
+    assert!(text.starts_with("JULIA is at x=10 y=20. Columns run from x=9 to x=11;"), "{text}");
+    assert!(text.contains("\n    21 ..a\n    20 a@a\n    19 bbb\n"), "{text}");
+    assert!(text.contains("Legend: . = air, a = dirt\n"), "{text}");
+    assert!(text.contains("objects: [{\"kind\":\"Chest\""), "{text}");
+    let bare = Report(&json!({ "rows": [] })).text();
+    assert!(bare.starts_with("? is at x=0 y=0.") && bare.contains("Legend: \n"), "{bare}");
+    assert_eq!(Report(&json!({ "queued": true })).text(), "{\n  \"queued\": true\n}\n");
+}
+
+#[test]
+fn a_session_runs_a_command_and_waits_when_asked() {
+    let game = FakeGame::start();
+    let mut session = Session::open(game.port).unwrap().with_pause(Duration::from_millis(1));
+    let plain = session.perform(&json!({ "cmd": "go", "x": 1, "y": 2 })).unwrap();
+    assert!(plain.contains("\"queued\": true") && !plain.contains("idle"), "{plain}");
+    game.keep_busy(2);
+    let waited = session.perform(&json!({ "cmd": "act", "x": 1, "y": 2, "wait_seconds": 10 })).unwrap();
+    assert!(waited.contains("\"queued\": true") && waited.contains("\"idle\": true"), "{waited}");
+    let only = session.perform(&json!({ "cmd": "wait", "blockhead": "JULIA" })).unwrap();
+    assert!(only.contains("\"idle\": true") && !only.contains("queued"), "{only}");
+    assert!(session.perform(&json!({ "cmd": "fly" })).unwrap_err().contains("unknown command"));
+    assert!(session.perform(&json!({ "cmd": "look" })).unwrap().contains("Legend:"));
+}

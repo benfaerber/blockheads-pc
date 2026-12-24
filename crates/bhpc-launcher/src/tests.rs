@@ -198,6 +198,7 @@ fn old_window_tables_get_the_new_defaults() {
     assert_eq!((scaled("2.0"), scaled("0.75"), scaled("1.1")), (1.3, 0.8, 1.1));
     assert!(c.window.parallel_threads, "game threads run in parallel unless switched off");
     assert!(c.controller, "controllers are on unless switched off");
+    assert!(!c.agent_control, "no program steers blockheads unless switched on");
     assert!(!c.show_dpad, "the game's D-pad is hidden unless switched on");
     assert!(!c.pad_tile_cursor, "the controller cursor glides unless switched on");
     assert_eq!(c.keys.hide_ui.to_string(), "H");
@@ -209,9 +210,11 @@ fn old_window_tables_get_the_new_defaults() {
     c.window.game_speed = 0.75;
     c.window.zoom = crate::window::GameZoom::Tablet;
     c.controller = false;
+    c.agent_control = true;
     c.show_dpad = true;
     c.pad_tile_cursor = true;
     let text = c.to_toml();
+    assert!(text.contains("agent_control = true"), "{text}");
     assert!(text.contains("pad_tile_cursor = true"), "{text}");
     assert!(text.contains("controller = false"), "{text}");
     assert!(text.contains("show_dpad = true") && !text.contains("show_game_buttons"), "{text}");

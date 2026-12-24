@@ -1,0 +1,58 @@
+use crate::agentcli::{Cli, USAGE};
+use crate::tests_agentctl::FakeGame;
+
+fn run(args: &[&str], input: &str) -> (u8, String, String) {
+    let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = Cli::run(&args, &mut input.as_bytes(), &mut out, &mut err);
+    (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+}
+
+#[test]
+fn bad_command_lines_print_the_usage() {
+    for (args, why) in [
+        (&[][..], "no command given"),
+        (&["--frobnicate", "look"], "unknown option --frobnicate"),
+        (&["--port", "many", "look"], "--port needs a whole number"),
+        (&["--radius"], "--radius needs a whole number"),
+        (&["--blockhead"], "--blockhead needs a name"),
+        (&["go", "5"], "Y needs a whole number"),
+        (&["go", "five", "6"], "X needs a whole number"),
+        (&["select"], "SLOT needs a whole number"),
+        (&["look", "around"], "unexpected \"around\""),
+        (&["fly"], "unknown command \"fly\""),
+    ] {
+        let (code, out, err) = run(args, "");
+        assert_eq!((code, out.as_str()), (2, ""), "{args:?}");
+        assert!(err.contains(why) && err.contains(USAGE), "{args:?}: {err}");
+    }
+}
+
+#[test]
+fn commands_reach_the_game() {
+    let game = FakeGame::start();
+    let port = game.port.to_string();
+    let (code, out, err) = run(&["--port", &port, "go", "3", "4"], "");
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert!(out.contains("\"x\": 3") && out.contains("\"y\": 4"), "{out}");
+    let (code, out, _) = run(&["--port", &port, "look", "--radius", "3", "-b", "JULIA"], "");
+    assert!(code == 0 && out.contains("\n    20 a@a\n") && out.contains("note: \"radius 3\""), "{out}");
+    let (code, out, _) = run(&["--port", &port, "select", "2"], "");
+    assert!(code == 0 && out.contains("\"selected_slot\": 2"), "{out}");
+    game.keep_busy(1);
+    let (code, out, _) = run(&["--port", &port, "act", "3", "4", "--wait", "5"], "");
+    assert!(code == 0 && out.contains("\"queued\": true") && out.contains("\"idle\": true"), "{out}");
+    let (code, out, _) = run(&["--port", &port, "--wait", "stop"], "");
+    assert!(code == 0 && out.matches("\"idle\": true").count() == 2, "{out}");
+    let (code, out, _) = run(&["--port", &port, "wait"], "");
+    assert!(code == 0 && out.contains("\"idle\": true"), "{out}");
+    let (code, out, err) = run(&["--port", &port, "--blockhead", "NOBODY", "status"], "");
+    assert_eq!((code, out.as_str(), err.as_str()), (1, "", "bhpc-run agent: no blockhead is called NOBODY\n"));
+}
+
+#[test]
+fn the_mcp_command_serves_stdin() {
+    let (code, out, err) = run(&["mcp"], "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n");
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(out, "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{}}\n");
+}

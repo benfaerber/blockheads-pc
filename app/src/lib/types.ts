@@ -52,6 +52,8 @@ export interface LaunchConfig {
   keys: KeyBindings;
   /** Game controllers drive the game. */
   controller: boolean;
+  /** Programs on this computer may steer blockheads (`bhpc-run agent`). Missing in configurations from before it. */
+  agent_control?: boolean;
   /** The game's own on-screen D-pad shows in a world (off on PC). Missing in configurations from before it. */
   show_dpad?: boolean;
   /** The controller cursor moves tile by tile in a world (off by default). Missing in configurations from before it. */

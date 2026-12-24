@@ -35,6 +35,12 @@ The game is a touch game and the mouse is the finger (`bhpc-input`):
 | Start | open / close the pause menu |
 | right stick press | cursor to the middle |
 
+## Letting an AI play along
+
+**Settings > Game & data > Let AI tools steer blockheads** (off by default) lets programs on this computer look
+around your blockheads and tell them to walk, dig, chop and build: `bhpc-run agent look`, `bhpc-run agent go X Y`,
+or as MCP tools for a coding agent (`claude mcp add blockheads -- bhpc-run agent mcp`). See [agent.md](agent.md).
+
 ## Joining a server
 
 Start a server first (for example `blockheads_server --new myworld --port 15160`), then in the

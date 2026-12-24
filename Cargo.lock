@@ -335,6 +335,7 @@ dependencies = [
  "bhpc-vfs",
  "dirs",
  "libc",
+ "serde_json",
  "windows-sys 0.61.2",
 ]
 

@@ -29,6 +29,7 @@ fn run_with(args: &[String], stdout: &mut dyn std::io::Write, stderr: &mut dyn s
         return run_apk(args, stdout, stderr);
     }
     match args.first().map(String::as_str) {
+        Some("agent") => bhpc_run::agentcli::Cli::run(&args[1..], &mut std::io::stdin().lock(), stdout, stderr),
         Some("--list-mics") => list_mics(stdout, stderr),
         Some("--bench-thunk") => {
             let n = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(10_000_000);
@@ -100,7 +101,7 @@ fn run_with(args: &[String], stdout: &mut dyn std::io::Write, stderr: &mut dyn s
             }
         }
         _ => {
-            let _ = writeln!(stderr, "usage: bhpc-run <file.so> [--entry SYMBOL] [--trace-thunks] [--watchdog CYCLES] [--trace-pc FILE] | --bench-thunk [N] | --list-mics");
+            let _ = writeln!(stderr, "usage: bhpc-run <file.so> [--entry SYMBOL] [--trace-thunks] [--watchdog CYCLES] [--trace-pc FILE] | --bench-thunk [N] | --list-mics | agent COMMAND");
             2
         }
     }
@@ -216,6 +217,7 @@ fn play_apk(args: &[String], init: bhpc_run::apkrun::InitConfig, stderr: &mut dy
         });
     }
     cfg.control = args.iter().any(|a| a == "--control");
+    cfg.agent_port = args.iter().any(|a| a == "--agent").then(|| bhpc_run::agentctl::port_from_args(args));
     cfg.shot = opt(args, "--shot").map(Into::into);
     if let Some(n) = opt(args, "--shot-at").and_then(|v| v.parse().ok()) {
         cfg.shot_at = n;
@@ -348,6 +350,13 @@ mod tests {
         let failing = |_: u32| Err(bhpc_run::RunError::NoEntry("bench".into()));
         assert_eq!(run_with(&s(&["--bench-thunk"]), &mut o, &mut e, &failing), 1);
         assert!(String::from_utf8(e).unwrap().contains("bhpc-run: module does not export `bench`"));
+    }
+
+    #[test]
+    fn the_agent_command_line_is_handed_on() {
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        assert_eq!(run(&s(&["agent"]), &mut o, &mut e), 2);
+        assert!(String::from_utf8(e).unwrap().contains("usage: bhpc-run agent"));
     }
 
     #[cfg(not(feature = "play"))]

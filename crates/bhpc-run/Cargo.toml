@@ -39,6 +39,7 @@ bhpc-bionic.workspace = true
 bhpc-jni.workspace = true
 bhpc-vfs.workspace = true
 dirs = "6"
+serde_json = "1"
 
 [dev-dependencies]
 bhpc-loader = { workspace = true, features = ["test-elf"] }

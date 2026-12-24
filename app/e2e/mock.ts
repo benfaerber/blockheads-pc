@@ -17,6 +17,7 @@ export async function mockTauri(page: Page) {
       window: { width: 1280, height: 720, fullscreen: false, vsync: true, ui_scale: 1, show_fps: false, fps_position: 'top-left', zoom: 'phone', fps_limit: 60, game_speed: 1, parallel_threads: true },
       keys: { touch: 'Left', pan: 'Right', zoom: 'Wheel', pinch: 'Ctrl+Left', back: 'Esc', fullscreen: 'F11', hide_ui: 'H', chat: 'T', voice_proximity: 'V', voice_channel: 'B', voice_global: 'G', voice_broadcast: 'J' },
       controller: true,
+      agent_control: false,
       show_dpad: false,
       pad_tile_cursor: false
     };

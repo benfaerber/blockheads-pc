@@ -253,6 +253,10 @@ fn with_bytes<T>(c: &mut Cpu, bytes: &[u8], f: impl FnOnce(&mut Cpu, u32) -> T) 
 }
 
 impl Objc {
+    pub(crate) fn new(rt: Runtime) -> Objc {
+        Objc { rt, cache: Mutex::new(HashMap::new()) }
+    }
+
     fn cached(&self, key: String, f: impl FnOnce() -> u32) -> u32 {
         if let Some(v) = self.cache.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
             return *v;

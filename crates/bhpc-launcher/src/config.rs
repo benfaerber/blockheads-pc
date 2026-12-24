@@ -24,6 +24,9 @@ pub struct LaunchConfig {
     /// Game controllers drive the game (cursor, walking, buttons; see `bhpc-input`'s `pad`).
     #[serde(default = "on")]
     pub controller: bool,
+    /// AI control: programs on this computer may steer blockheads through `bhpc-run agent` (`bhpc-run --agent`).
+    #[serde(default)]
+    pub agent_control: bool,
     /// The game's own on-screen D-pad shows in a world. Off by default on PC: mouse taps, the keyboard and the
     /// controller already move the blockhead (`bhpc-run --hide-dpad` when off).
     #[serde(default)]
@@ -92,6 +95,7 @@ impl LaunchConfig {
             window: WindowOptions::default(),
             keys: KeyBindings::default(),
             controller: true,
+            agent_control: false,
             show_dpad: false,
             pad_tile_cursor: false,
             voice: VoiceOptions::default(),
@@ -162,6 +166,7 @@ impl LaunchConfig {
     /// (always: the FPS limit is the only cap), `--force`, `--fullscreen`, `--no-vsync`, `--show-fps`,
     /// `--fps-position P` (when the counter is shown and not top-left), `--zoom Z` (when not the phone zoom),
     /// `--ui-scale F` (when not 1), `--game-speed F` (when not 1),
+    /// `--agent` (when programs on this computer may steer blockheads),
     /// `--no-controller` (when controllers are off), `--hide-dpad` (when the game's D-pad is not to show),
     /// `--pad-tile-cursor` (when the controller cursor moves tile by tile),
     /// `--serial-guest` (when the game's threads may not run in parallel), `--voice-master N` (when not 100),
@@ -181,6 +186,7 @@ impl LaunchConfig {
         ];
         for (on, flag) in [
             (self.force, "--force"),
+            (self.agent_control, "--agent"),
             (self.window.fullscreen, "--fullscreen"),
             (!self.window.vsync, "--no-vsync"),
             (self.window.show_fps, "--show-fps"),

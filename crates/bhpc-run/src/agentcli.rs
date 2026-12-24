@@ -1,0 +1,122 @@
+//! `bhpc-run agent ...`: the command line of the agent control channel ([`crate::agentctl`]).
+
+use std::io::{BufRead, Write};
+
+use serde_json::{json, Value};
+
+use crate::agentctl::{Command, Session, DEFAULT_PORT};
+use crate::agentmcp::McpServer;
+
+pub const USAGE: &str = "usage: bhpc-run agent [--port N] [--blockhead NAME] COMMAND
+  blockheads              the blockheads you can steer
+  status                  where a blockhead is and whether it is busy
+  look [--radius N]       a map of the tiles around a blockhead
+  inventory               what a blockhead carries
+  go X Y [--wait [S]]     walk to a tile
+  act X Y [--wait [S]]    do what a tap on that tile does with the held item (dig, chop, pick, place)
+  select SLOT             hold the item of an inventory slot
+  use                     use the held item on the blockhead itself (eat the held food)
+  stop                    drop everything the blockhead was told to do
+  wait [--wait S]         wait until the blockhead has nothing left to do
+  mcp                     serve these commands as MCP tools on stdin/stdout
+The game must run with \"AI control\" switched on (bhpc-run --agent).";
+
+enum Request {
+    Mcp,
+    Game(Value),
+}
+
+/// A parsed `bhpc-run agent` command line.
+pub struct Cli {
+    port: u16,
+    request: Request,
+}
+
+struct Words<'a> {
+    left: std::slice::Iter<'a, String>,
+}
+
+impl Words<'_> {
+    fn number<T: std::str::FromStr>(&mut self, what: &str) -> Result<T, String> {
+        self.left.next().and_then(|v| v.parse().ok()).ok_or(format!("{what} needs a whole number"))
+    }
+
+    fn seconds(&mut self) -> u64 {
+        match self.left.as_slice().first().and_then(|v| v.parse().ok()) {
+            Some(seconds) => {
+                self.left.next();
+                seconds
+            }
+            None => 60,
+        }
+    }
+}
+
+impl Cli {
+    pub fn parse(args: &[String]) -> Result<Cli, String> {
+        let mut words = Words { left: args.iter() };
+        let mut port = DEFAULT_PORT;
+        let mut request = json!({});
+        let mut plain = Vec::new();
+        while let Some(word) = words.left.next() {
+            match word.as_str() {
+                "--port" => port = words.number("--port")?,
+                "--radius" => request["radius"] = json!(words.number::<u32>("--radius")?),
+                "--wait" => request["wait_seconds"] = json!(words.seconds()),
+                "--blockhead" | "-b" => {
+                    request["blockhead"] = json!(words.left.next().ok_or("--blockhead needs a name")?)
+                }
+                option if option.starts_with("--") => return Err(format!("unknown option {option}")),
+                _ => plain.push(word.clone()),
+            }
+        }
+        let mut plain = Words { left: plain.iter() };
+        let verb = plain.left.next().ok_or("no command given")?;
+        request["cmd"] = json!(verb);
+        match verb.as_str() {
+            "go" | "act" => {
+                request["x"] = json!(plain.number::<i32>("X")?);
+                request["y"] = json!(plain.number::<i32>("Y")?);
+            }
+            "select" => request["slot"] = json!(plain.number::<u32>("SLOT")?),
+            _ => {}
+        }
+        if let Some(extra) = plain.left.next() {
+            return Err(format!("unexpected \"{extra}\""));
+        }
+        let request = match verb.as_str() {
+            "mcp" => Request::Mcp,
+            "wait" => Request::Game(request),
+            _ => Command::from_json(&request).map(|_| Request::Game(request))?,
+        };
+        Ok(Cli { port, request })
+    }
+
+    /// Runs the command line: exit code 0, 1 (the game refused or is not there) or 2 (bad usage).
+    pub fn run(args: &[String], input: &mut dyn BufRead, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+        let cli = match Cli::parse(args) {
+            Ok(cli) => cli,
+            Err(e) => {
+                let _ = writeln!(err, "bhpc-run agent: {e}\n{USAGE}");
+                return 2;
+            }
+        };
+        let request = match cli.request {
+            Request::Game(request) => request,
+            Request::Mcp => {
+                McpServer::new(cli.port).serve(input, out);
+                return 0;
+            }
+        };
+        match Session::open(cli.port).and_then(|mut session| session.perform(&request)) {
+            Ok(text) => {
+                let _ = write!(out, "{text}");
+                0
+            }
+            Err(e) => {
+                let _ = writeln!(err, "bhpc-run agent: {e}");
+                1
+            }
+        }
+    }
+}

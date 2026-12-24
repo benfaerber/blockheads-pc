@@ -1,5 +1,10 @@
 //! M0 runner: load one ARM32 shared object, bind its imports to host thunks, run an entry point.
 
+#[cfg(feature = "play")]
+pub mod agent;
+pub mod agentcli;
+pub mod agentctl;
+pub mod agentmcp;
 pub mod apkrun;
 pub mod aspect;
 pub mod bench;
@@ -236,6 +241,12 @@ pub fn run_shared_object(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_agentcli;
+#[cfg(test)]
+mod tests_agentctl;
+#[cfg(test)]
+mod tests_agentmcp;
 #[cfg(test)]
 mod tests_aspect;
 #[cfg(test)]

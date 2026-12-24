@@ -166,6 +166,7 @@ fn run_args_and_config_expansion() {
     c.window.show_fps = true;
     c.window.fps_limit = 0;
     c.controller = false;
+    c.agent_control = true;
     c.window.parallel_threads = false;
     c.show_dpad = true;
     c.pad_tile_cursor = true;
@@ -178,6 +179,7 @@ fn run_args_and_config_expansion() {
             "0",
             "--unlock-fps",
             "--force",
+            "--agent",
             "--fullscreen",
             "--no-vsync",
             "--show-fps",
@@ -187,6 +189,7 @@ fn run_args_and_config_expansion() {
         ]
     );
     c.controller = true;
+    c.agent_control = false;
     c.window.parallel_threads = true;
     c.show_dpad = false;
     c.pad_tile_cursor = false;

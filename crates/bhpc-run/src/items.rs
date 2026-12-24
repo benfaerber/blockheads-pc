@@ -29,12 +29,12 @@ use crate::modglue::Objc;
 /// The engine owner of these hooks.
 const OWNER: u32 = u32::MAX - 2;
 /// `NSStringFromItemType` in each of the twelve compile units that have a copy.
-const NAME_FUNCS: [u32; 12] = [
+pub(crate) const NAME_FUNCS: [u32; 12] = [
     0x4d_b268, 0x4e_430c, 0x5d_faa8, 0x63_e970, 0x66_a300, 0x69_ff94, 0x71_913c, 0x72_c10c, 0x74_a4a8, 0xa8_64d0,
     0xb7_6660, 0xce_c8e4,
 ];
 /// The first two instructions of each copy (`sub sp, sp, #24; ldr r1, [pc, #0xffc]`).
-const NAME_PROLOGUE: [u32; 2] = [0xe24d_d018, 0xe59f_1ffc];
+pub(crate) const NAME_PROLOGUE: [u32; 2] = [0xe24d_d018, 0xe59f_1ffc];
 /// The plural twin of `NSStringFromItemType` in the ten compile units that have one (same build).
 const PLURAL_FUNCS: [u32; 10] =
     [0x4d_de3c, 0x4e_b9a4, 0x5e_267c, 0x6a_2b68, 0x71_bd10, 0x72_a15c, 0x75_81e4, 0xa8_4520, 0xb7_46b0, 0xce_f4b8];

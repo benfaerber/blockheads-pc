@@ -37,6 +37,12 @@
   </Row>
 </SettingsGroup>
 
+<SettingsGroup title={t('set.agent')}>
+  <Row id="set-game-agent" first title={t('set.agentControl')} hint={t('set.agentControlHint')}>
+    <Toggle label={t('set.agentControl')} hideLabel checked={cfg?.agent_control ?? false} onchange={(v) => store.setAgentControl(v)} />
+  </Row>
+</SettingsGroup>
+
 <style>
   .fi { width: 44px; height: 44px; border-radius: 12px; background: var(--surface-2); display: grid; place-items: center; flex: none; }
 </style>

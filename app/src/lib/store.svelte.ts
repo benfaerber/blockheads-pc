@@ -338,6 +338,10 @@ export class AppStore {
     await this.patchConfig((c) => (c.show_dpad = on));
   }
 
+  async setAgentControl(on: boolean) {
+    await this.patchConfig((c) => (c.agent_control = on));
+  }
+
   async setPadTileCursor(on: boolean) {
     await this.patchConfig((c) => (c.pad_tile_cursor = on));
   }
