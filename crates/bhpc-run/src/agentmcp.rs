@@ -35,7 +35,8 @@ const TOOLS: [Tool; 28] = [
         about: "Where a blockhead is, its health, hunger and energy and whether it is busy. Also what a player reads off \
                 the screen: notice (the message at the top, such as why the blockhead is slow), light (0 to 1; below 0.1 \
                 it cannot see and moves and works slowly), daylight (low at night), temperature, environment (how well \
-                it copes with light, temperature and exposure), rain and drowning. making tells what the blockhead is \
+                it copes with light, temperature and exposure), rain and drowning. work tells what the blockhead is at work on right now: doing, the \
+item it works with and, for a dig, tool (right, wrong or hand: a tool that broke shows as bare hand). making tells what the blockhead is \
                 crafting: the item, how many are left, how far the one in work is (done, 0 to 1) and about how many \
                 seconds remain. popup is the alert the game shows over everything, or null: while one is up nothing \
                 else can be seen or done on the screen, so answer it with do press. jetpack tells the fuel of a worn jet pack. world_width is how many tiles the world is around: x wraps there.",
@@ -68,8 +69,9 @@ how much of it is left, from 1 down to 0, where it breaks (of a stack, the most 
         name: "act",
         about: "Do what a tap on a tile does with the held item: dig a block, chop a tree, pick fruit, place the held \
 block, open the chest that stands there. The blockhead walks there first. The answer carries the game's green or red \
-highlight: tool is right or wrong (absent when the held item makes no difference), and right_tools lists the carried \
-items the game would mark green for this, with their slot (and inside for a place in a basket).",
+highlight: tool is right, wrong, or hand when the blockhead digs with its bare hand because it holds no tool (slow: \
+the hand print over its head), and right_tools lists the carried items the game would mark green for this, with their \
+slot (and inside for a place in a basket).",
         takes_tile: true,
         extra: &[],
     },

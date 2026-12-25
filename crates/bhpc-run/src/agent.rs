@@ -77,6 +77,28 @@ fn itemless_tile(kind: u8) -> Option<&'static str> {
         _ => None,
     }
 }
+/// What an interaction does, in the words the answers use.
+fn interaction_words(interaction: u32) -> String {
+    match interaction {
+        MOVE => "walk".to_string(),
+        DIG => "dig or harvest".to_string(),
+        PLACE => "place the held block".to_string(),
+        PUT_DOWN => "put the held item down".to_string(),
+        USE_OBJECT => "open or use what stands there".to_string(),
+        other => format!("interaction {other}"),
+    }
+}
+
+/// The game's highlight in a word: green for the right tool, red for a wrong one, and neither when the held thing is
+/// no tool at all, which is when the blockhead works with its hand (the hand print over its head).
+fn tool_word(verdict: i32) -> &'static str {
+    match verdict {
+        1.. => "right",
+        0 => "hand",
+        _ => "wrong",
+    }
+}
+
 /// The interactions seen so far: a plain walk, removing a block or what a tile holds, placing the held block.
 const MOVE: u32 = 0;
 const DIG: u32 = 1;
@@ -427,6 +449,7 @@ impl Scene<'_> {
             "asleep": self.flag(blockhead, "asleep"),
             "crafting": self.flag(blockhead, "isCraftingAtAnyWorkbench"),
             "making": making,
+            "work": self.work(blockhead),
             "meditating": self.flag(blockhead, "meditating"),
             "popup": self.popup(),
             "jetpack": self.jetpack(blockhead),
@@ -1259,14 +1282,7 @@ impl Scene<'_> {
         if self.objc.send(self.c, blockhead, QUEUE, &args) & 0xff == 0 {
             return Err(format!("the game refused: nothing to do at x={x} y={y}, or the blockhead cannot reach it"));
         }
-        let action = match interaction {
-            MOVE => "walk".to_string(),
-            DIG => "dig or harvest".to_string(),
-            PLACE => "place the held block".to_string(),
-            PUT_DOWN => "put the held item down".to_string(),
-            USE_OBJECT => "open or use what stands there".to_string(),
-            other => format!("interaction {other}"),
-        };
+        let action = interaction_words(interaction);
         let waiting = self.objc.send(self.c, blockhead, "actionCount", &[]);
         let mut told = json!({ "queued": true, "action": action, "queued_actions": waiting });
         if interaction != MOVE {
@@ -1329,16 +1345,34 @@ impl Scene<'_> {
 
     /// Says what a player reads off the highlight of a queued action: whether the held item is the right tool, and
     /// when it is not, which carried items are.
+    /// What a blockhead is at work on: the action in progress, the item it works with and, for a dig, the word for
+    /// the game's highlight. A tool that broke on the way shows here as a bare hand.
+    fn work(&mut self, blockhead: u32) -> Option<Value> {
+        let queued = self.objc.send(self.c, blockhead, "actionQueue", &[]);
+        let first = Some(self.objc.send(self.c, queued, "firstObject", &[])).filter(|first| *first != 0)?;
+        let interaction = self.objc.send(self.c, first, "goalInteraction", &[]);
+        if interaction == MOVE || !self.flag(first, "inProgress") {
+            return None;
+        }
+        let item = Some(self.objc.send(self.c, first, "interactionItem", &[])).filter(|item| *item != 0);
+        let kind = item.map(|item| self.objc.send(self.c, item, "itemType", &[]));
+        let with = kind.and_then(|kind| self.item_name(kind)).unwrap_or("bare hand".to_string());
+        let mut told = json!({ "doing": interaction_words(interaction), "with": with });
+        if interaction == DIG {
+            told["tool"] = json!(tool_word(self.verdict(blockhead, first)));
+        }
+        Some(told)
+    }
+
     fn tell_tool(&mut self, blockhead: u32, x: i32, y: i32, interaction: u32, told: &mut Value) {
         let queued = self.objc.send(self.c, blockhead, "actionQueue", &[]);
         let last = self.objc.send(self.c, queued, "lastObject", &[]);
         let verdict = self.verdict(blockhead, last);
-        if verdict > 0 {
-            told["tool"] = json!("right");
-            return;
+        if verdict != 0 || interaction == DIG {
+            told["tool"] = json!(tool_word(verdict));
         }
-        if verdict < 0 {
-            told["tool"] = json!("wrong");
+        if verdict > 0 {
+            return;
         }
         let better = self.right_tools(blockhead, [x as u32, y as u32, interaction]);
         if !better.is_empty() {

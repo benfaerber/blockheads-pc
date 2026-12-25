@@ -127,8 +127,10 @@ names what is missing). The tab that changes coins and the job listings are not 
 another slot, each side a slot number or `SLOT.PLACE` for a place inside the basket in that slot.
 
 The game marks a tap green when the held item is the right tool for it and red when it is a wrong one. `act` answers
-the same: `tool` is `right` or `wrong` (absent when the held item makes no difference, as with bare hands), and
-when the held item is not the right one `right_tools` lists the carried items the game would mark green, each with
+the same: `tool` is `right` or `wrong`, or `hand` for a dig with something that is no tool (the blockhead works
+with its bare hand, the hand print over its head), and `status` repeats it under `work` for the action in progress
+(`doing`, `with`, `tool`), where a tool that broke on the way shows as `bare hand`. When the held item is not the
+right one `right_tools` lists the carried items the game would mark green, each with
 its `slot` and, in a basket, its `inside` place, ready for `select`.
 
 `attack X Y` is a tap on an animal: the nearest one within 8 tiles of that tile (they move while a caller thinks) is
