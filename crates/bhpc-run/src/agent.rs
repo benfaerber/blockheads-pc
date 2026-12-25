@@ -37,7 +37,9 @@ const EXTRAS: [&str; 12] = [
     "trade: at a trade portal (act on it first and wait until the blockhead stands there): what it deals in, with \
      prices in copper coins, and the coins carried",
     "trade buy | trade sell: turn the panel to that side and list it. trade buy ITEM [stack] [TIMES] and trade sell \
-     ITEM [TIMES] press that item's button, TIMES times (trade buy oil 3; stack takes the row's stack button)",
+     ITEM [TIMES] press that item's button (trade buy oil 3; stack takes the row's stack button). The first deal is \
+     made at once, the rest one at a time over the next seconds, 30 a command at most: status tells trading until \
+     they are done, and no other buy or sell is taken until then. trade stop ends the run",
     "trade upgrade: raise the trade portal's level, which makes it deal in more; the answer names what is missing",
 ];
 const GOOD_OR_BAD: &str = "goodOrBadInteractionForAction:";
@@ -56,6 +58,12 @@ const TILE_CONTENTS: usize = 3;
 const TILE_BACK_WALL: usize = 1;
 const WALLED_AIR: char = ',';
 const DOOR: u32 = 20;
+const RAIL: u32 = 40;
+/// The most deals one command starts, how many frames lie between two of them at least, and how long one may take
+/// to settle before the run is given up.
+const DEALS_A_COMMAND: u32 = 30;
+const DEAL_GAP_FRAMES: u32 = 6;
+const DEAL_PATIENCE_FRAMES: u32 = 300;
 const TRADE_PORTAL: u32 = 50;
 const MACRO_TILES: u32 = 32;
 const TILE_FITTING: usize = 0xc;
@@ -77,6 +85,38 @@ fn itemless_tile(kind: u8) -> Option<&'static str> {
         _ => None,
     }
 }
+/// How the game shapes a rail (`currentConfiguration`): it makes one a slope when the next tile along is solid or the
+/// next rail lies one higher, and a foot when a level rail leads up to it from the other side.
+fn rail_words(shape: u32) -> &'static str {
+    match shape {
+        2 => "rail sloping up to the west",
+        5 => "rail sloping up to the east",
+        4 => "rail at the foot of a slope up to the west",
+        7 => "rail at the foot of a slope up to the east",
+        _ => "rail",
+    }
+}
+
+/// The rails of a view as tracks, each from its west end to its east end: rails in neighbouring columns join when
+/// they lie level or one apart in height, so a line that shows as two tracks has a gap between them.
+fn tracks(mut rails: Vec<(i32, i32)>) -> Vec<Value> {
+    rails.sort_unstable();
+    let mut runs: Vec<Vec<(i32, i32)>> = Vec::new();
+    for rail in rails {
+        let joins = |run: &&mut Vec<(i32, i32)>| {
+            run.last().is_some_and(|end| rail.0 - end.0 == 1 && (rail.1 - end.1).abs() <= 1)
+        };
+        match runs.iter_mut().find(joins) {
+            Some(run) => run.push(rail),
+            None => runs.push(vec![rail]),
+        }
+    }
+    let end = |rail: &(i32, i32)| json!({ "x": rail.0, "y": rail.1 });
+    runs.iter()
+        .map(|run| json!({ "west_end": end(&run[0]), "east_end": end(&run[run.len() - 1]), "rails": run.len() }))
+        .collect()
+}
+
 /// What an interaction does, in the words the answers use.
 fn interaction_words(interaction: u32) -> String {
     match interaction {
@@ -115,7 +155,7 @@ const PLACED: [(u32, &str); 17] = [
     (30, "egg"),
     (31, "window"),
     (38, "wire"),
-    (40, "rail"),
+    (RAIL, "rail"),
     (48, "trading post"),
     (49, "train station"),
     (50, "trade portal"),
@@ -277,10 +317,8 @@ struct Offer {
     price: u32,
 }
 
-/// A row of the trade portal's list that can be dealt, by its category tab and its place in that tab's list.
+/// A row of the trade portal's list that can be dealt.
 struct TradeRow {
-    category: u32,
-    place: usize,
     one: Offer,
     stack: Option<Offer>,
 }
@@ -334,6 +372,27 @@ struct Tilt {
     until: Instant,
 }
 
+/// A run of deals at a trade portal. The game is pressed for one deal, then for the next when that one has settled,
+/// as the frames go by: presses on top of a deal that had not settled crashed it.
+#[derive(Clone)]
+struct Dealing {
+    blockhead: u32,
+    kind: u32,
+    item: String,
+    whole: bool,
+    category: u32,
+    left: u32,
+    deals: u32,
+    before: (u32, u32),
+    waited: u32,
+}
+
+impl Dealing {
+    fn told(&self) -> Value {
+        json!({ "item": self.item, "deals_done": self.deals, "deals_to_come": self.left })
+    }
+}
+
 /// The open world during one frame.
 struct Scene<'a> {
     game: &'a Game,
@@ -341,6 +400,7 @@ struct Scene<'a> {
     c: &'a mut Cpu,
     world: u32,
     tilt: &'a Mutex<Option<Tilt>>,
+    dealing: &'a Mutex<Option<Dealing>>,
     vm: &'a Vm,
 }
 
@@ -449,6 +509,7 @@ impl Scene<'_> {
             "asleep": self.flag(blockhead, "asleep"),
             "crafting": self.flag(blockhead, "isCraftingAtAnyWorkbench"),
             "making": making,
+            "trading": self.dealing().filter(|run| run.blockhead == blockhead).map(|run| run.told()),
             "work": self.work(blockhead),
             "meditating": self.flag(blockhead, "meditating"),
             "popup": self.popup(),
@@ -554,11 +615,11 @@ impl Scene<'_> {
         let wares = (self.array(tabs).len() as u32).saturating_sub(1);
         let (mut dealt, mut shut) = (Vec::new(), 0);
         for category in 0..wares {
-            for (place, row) in self.trade_tab(desk, category).into_iter().enumerate() {
+            for row in self.trade_tab(desk, category) {
                 let button = self.field(row, desk.fields.button);
                 let stack_button = self.field(row, desk.fields.stack_button);
                 match self.offer(button) {
-                    Some(one) => dealt.push(TradeRow { category, place, one, stack: self.offer(stack_button) }),
+                    Some(one) => dealt.push(TradeRow { one, stack: self.offer(stack_button) }),
                     None => shut += 1,
                 }
             }
@@ -585,38 +646,113 @@ impl Scene<'_> {
         (self.objc.send(self.c, desk.portal, "currentBlockheadCash", &[]), self.carried(blockhead, kind))
     }
 
-    /// Presses a row's button as often as asked, finding the row again each time: a deal rebuilds the list.
+    fn dealing(&self) -> Option<Dealing> {
+        self.dealing.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn set_dealing(&self, run: Option<Dealing>) {
+        *self.dealing.lock().unwrap_or_else(PoisonError::into_inner) = run;
+    }
+
+    /// The button of an item's row on the tab the list shows now, and what it offers.
+    fn shown_offer(&mut self, desk: TradeDesk, kind: u32, whole: bool) -> Option<(u32, Offer)> {
+        let list = self.field(desk.panel, desk.fields.list);
+        let rows = self.field(list, desk.fields.rows);
+        let pressed = if whole { desk.fields.stack_button } else { desk.fields.button };
+        self.array(rows).into_iter().find_map(|row| {
+            let button = self.field(row, pressed);
+            self.offer(button).filter(|offer| offer.kind == kind).map(|offer| (button, offer))
+        })
+    }
+
+    /// The tab that lists an item by name, with the item's number; the list is left on that tab.
+    fn tab_of(&mut self, desk: TradeDesk, wanted: &str) -> Option<(u32, u32)> {
+        let tab_bar = self.field(desk.panel, desk.fields.tab_bar);
+        let tabs = self.field(tab_bar, desk.fields.tabs);
+        let wares = (self.array(tabs).len() as u32).saturating_sub(1);
+        (0..wares).find_map(|category| {
+            self.trade_tab(desk, category).into_iter().find_map(|row| {
+                let button = self.field(row, desk.fields.button);
+                self.offer(button)
+                    .filter(|offer| offer.item.to_lowercase() == wanted)
+                    .map(|offer| (category, offer.kind))
+            })
+        })
+    }
+
+    /// One press of a row's button. A sale of more than is carried is not pressed: the game does not check it.
+    fn press_deal(&mut self, blockhead: u32, desk: TradeDesk, kind: u32, whole: bool) -> Result<Offer, String> {
+        let missing = if whole { "that row has no stack button" } else { "the list no longer has a button for it" };
+        let (button, offer) = self.shown_offer(desk, kind, whole).ok_or(missing)?;
+        let before = self.trade_mark(blockhead, desk, kind);
+        if self.flag(desk.portal, "isSellInteraction") && before.1 < offer.count {
+            return Err(format!("only {} carried, and a deal sells {}", before.1, offer.count));
+        }
+        let list = self.field(desk.panel, desk.fields.list);
+        self.objc.send(self.c, list, "buySellButton:", &[button]);
+        if self.trade_mark(blockhead, desk, kind) == before {
+            return Err("the game dealt nothing: too few coins, or no room in the inventory".to_string());
+        }
+        Ok(offer)
+    }
+
+    /// Starts a run of deals with its first one; the rest follow from `keep_dealing`.
     fn deal(&mut self, blockhead: u32, desk: TradeDesk, words: &[String]) -> Result<Value, String> {
+        if let Some(run) = self.dealing() {
+            return Err(format!(
+                "a run of deals is still going ({} of {} to come): one at a time, so wait until status no longer \
+                 tells trading, or end it with do trade stop",
+                run.left, run.item
+            ));
+        }
         let mut words = words.to_vec();
         let times = words.last().and_then(|word| word.parse::<u32>().ok());
         words.truncate(words.len() - usize::from(times.is_some()));
         let whole = words.last().is_some_and(|word| word == "stack");
         words.truncate(words.len() - usize::from(whole));
         let wanted = words.join(" ").to_lowercase();
-        let mut dealt = Vec::new();
-        for _ in 0..times.unwrap_or(1).clamp(1, 50) {
-            let row = self.trade_rows(desk).0.into_iter().find(|row| row.one.item.to_lowercase() == wanted);
-            let row = row.ok_or(format!("the portal's list has no \"{wanted}\" in this mode (do trade lists it)"))?;
-            let offer = if whole { row.stack } else { Some(row.one) };
-            let offer = offer.ok_or(format!("the list has no stack button for {wanted}"))?;
-            let before = self.trade_mark(blockhead, desk, offer.kind);
-            let at = self.trade_tab(desk, row.category)[row.place];
-            let button = self.field(at, if whole { desk.fields.stack_button } else { desk.fields.button });
-            let list = self.field(desk.panel, desk.fields.list);
-            self.objc.send(self.c, list, "buySellButton:", &[button]);
-            if self.trade_mark(blockhead, desk, offer.kind) == before {
-                break;
-            }
-            dealt.push(offer);
-        }
-        let last =
-            dealt.last().ok_or("the game dealt nothing: too few coins, no room in the inventory, or none carried")?;
+        let found = self.tab_of(desk, &wanted);
+        let (category, kind) =
+            found.ok_or(format!("the portal's list has no \"{wanted}\" in this mode (do trade lists it)"))?;
+        let before = self.trade_mark(blockhead, desk, kind);
+        let offer = self.press_deal(blockhead, desk, kind, whole)?;
+        let left = times.unwrap_or(1).clamp(1, DEALS_A_COMMAND) - 1;
+        let run =
+            Dealing { blockhead, kind, item: offer.item.clone(), whole, category, left, deals: 1, before, waited: 0 };
+        self.set_dealing(Some(run));
         Ok(json!({
-            "deals": dealt.len(),
-            "item": last.item,
-            "items": dealt.iter().map(|offer| offer.count).sum::<u32>(),
-            "copper_coins": dealt.iter().map(|offer| offer.price).sum::<u32>(),
+            "deals": 1,
+            "item": offer.item,
+            "items": offer.count,
+            "copper_coins": offer.price,
+            "deals_to_come": left,
+            "note": "deals are made one at a time, a few a second: status tells trading until the run is done, and \
+                     another trade buy or sell is refused until then. The price moves with every deal. Every deal \
+                     costs the game memory it never gives back (some hundreds of deals and it has to be started \
+                     again), so deal for what is needed, not for sport.",
         }))
+    }
+
+    /// The next deal of a run, once the last one has settled: the coins and the items have both changed hands.
+    fn keep_dealing(&mut self) {
+        let Some(mut run) = self.dealing() else { return };
+        let Ok(desk) = self.trade_desk(run.blockhead) else { return self.set_dealing(None) };
+        let now = self.trade_mark(run.blockhead, desk, run.kind);
+        run.waited += 1;
+        if now.0 == run.before.0 || now.1 == run.before.1 || run.waited < DEAL_GAP_FRAMES {
+            return self.set_dealing(Some(run).filter(|run| run.waited < DEAL_PATIENCE_FRAMES));
+        }
+        if run.left == 0 {
+            return self.set_dealing(None);
+        }
+        if self.shown_offer(desk, run.kind, run.whole).is_none() {
+            self.trade_tab(desk, run.category);
+        }
+        if self.press_deal(run.blockhead, desk, run.kind, run.whole).is_err() {
+            return self.set_dealing(None);
+        }
+        run = Dealing { left: run.left - 1, deals: run.deals + 1, before: now, waited: 0, ..run };
+        self.set_dealing(Some(run));
     }
 
     /// The Upgrade button of the trade portal's panel.
@@ -646,6 +782,11 @@ impl Scene<'_> {
         let desk = self.trade_desk(blockhead)?;
         match args.first().map(String::as_str) {
             None => {}
+            Some("stop") => {
+                let ended = self.dealing().map(|run| run.told());
+                self.set_dealing(None);
+                return Ok(json!({ "stopped": ended }));
+            }
             Some("upgrade") => return self.upgrade_portal(blockhead, desk),
             Some(mode @ ("buy" | "sell")) => {
                 if self.flag(desk.portal, "isSellInteraction") != (mode == "sell") {
@@ -656,7 +797,7 @@ impl Scene<'_> {
                     return self.deal(blockhead, desk, &args[1..]);
                 }
             }
-            Some(other) => return Err(format!("trade takes buy, sell or upgrade, not \"{other}\"")),
+            Some(other) => return Err(format!("trade takes buy, sell, stop or upgrade, not \"{other}\"")),
         }
         Ok(self.trade_told(desk))
     }
@@ -953,9 +1094,12 @@ impl Scene<'_> {
         if let Some((_, word, _)) = self.vehicle(x, y) {
             return Some(word);
         }
-        let (object, word) = PLACED.iter().find_map(|(kind, word)| {
-            Some(self.object_of(*kind, x, y)).filter(|object| *object != 0).map(|object| (object, *word))
+        let (object, kind, word) = PLACED.iter().find_map(|(kind, word)| {
+            Some(self.object_of(*kind, x, y)).filter(|object| *object != 0).map(|object| (object, *kind, *word))
         })?;
+        if kind == RAIL {
+            return Some(rail_words(self.objc.send(self.c, object, "currentConfiguration", &[])).to_string());
+        }
         let item = self.objc.send(self.c, object, "freeblockCreationItemType", &[]);
         Some(item).filter(|item| *item != 0).and_then(|item| self.item_name(item)).or(Some(word.to_string()))
     }
@@ -1129,12 +1273,18 @@ impl Scene<'_> {
         let mut kinds: Vec<String> = Vec::new();
         let mut rows = Vec::new();
         let mut walls: Vec<String> = Vec::new();
+        let mut rails = Vec::new();
         for ty in (y - radius..=y + radius).rev() {
             let mut row = String::new();
             for tx in x - radius..=x + radius {
                 let tile = self.tile(tx, ty);
                 let what = if tile == 0 { "not loaded".to_string() } else { self.describe(tile, tx, ty) };
                 let wall = (what == "air").then_some(tile).and_then(|tile| self.back_wall(tile, tx, ty));
+                let on_rails = ["hand car", "steam train", "freight car", "passenger car"];
+                let ridden = on_rails.iter().any(|ride| what.starts_with(ride)) && self.object_of(RAIL, tx, ty) != 0;
+                if ridden || what.starts_with("rail") {
+                    rails.push((tx, ty));
+                }
                 let mark = match what.as_str() {
                     _ if (tx, ty) == (x, y) => '@',
                     "air" if wall.is_some() => WALLED_AIR,
@@ -1174,6 +1324,7 @@ impl Scene<'_> {
             "legend": legend,
             "objects": self.objects(x, y, radius),
             "plants": self.plants(x, y, radius),
+            "tracks": tracks(rails),
             "dropped": dropped,
             "creatures": creatures,
         })
@@ -2049,6 +2200,7 @@ pub(crate) struct Agent {
     frames: AtomicU32,
     elsewhere: AtomicU32,
     tilt: Mutex<Option<Tilt>>,
+    dealing: Mutex<Option<Dealing>>,
 }
 
 impl Agent {
@@ -2073,6 +2225,7 @@ impl Agent {
             frames: AtomicU32::new(0),
             elsewhere: AtomicU32::new(0),
             tilt: Mutex::new(None),
+            dealing: Mutex::new(None),
         };
         let target = |s: &str| Target::parse(s).expect("valid target");
         let world = agent.world.clone();
@@ -2110,7 +2263,7 @@ impl Agent {
     }
 
     fn scene<'a>(&'a self, c: &'a mut Cpu, world: u32, vm: &'a Vm) -> Scene<'a> {
-        Scene { game: &self.game, objc: &self.objc, c, world, tilt: &self.tilt, vm }
+        Scene { game: &self.game, objc: &self.objc, c, world, tilt: &self.tilt, dealing: &self.dealing, vm }
     }
 
     /// Holds the lean a `steer` asked for, frame by frame (other input writes the same numbers), until its time is up.
@@ -2136,6 +2289,7 @@ impl Agent {
         }
         if world != 0 {
             self.keep_tilt(&mut self.scene(c, world, vm));
+            self.scene(c, world, vm).keep_dealing();
         }
         self.server.inbox().serve(|command| {
             if world == 0 {

@@ -332,7 +332,12 @@ Umbrella rules: `../AGENTS.md`.
   `listedPrice`, and `-[ScrollingListTradePortal buySellButton:]` is the tap. Buying takes the coins at once and
   gives the items a moment later, selling the other way round. `setWorkbenchChoiceUIOption:1` then
   `setTradePortal:blockhead:` turns the panel to Sell. Upgrade = `takeItemsFromBlockheadForUpgradeToNextLevel`
-  then `upgradeToNextLevel` (not tried: needs an amethyst).
+  then `upgradeToNextLevel`. Presses on top of a deal that has not settled crashed the game ("Error trying to
+  subtract items to sell", then a write to 0x1000), and every rebuild of the list leaks (the labels' bitmaps), about
+  0.8 MB a deal: `keep_dealing` presses one deal a frame at most, once the coins and the items have both changed.
+- A rail's `currentConfiguration` is its shape (`-[Rail updateRailConfiguration]`): 5/2 a slope up to the east/west
+  (the next tile that way is solid, or a rail lies one up), 7/4 the same with a level rail on the other side, the
+  rest level. Tile byte 0xb is 98 where a rail lies. A car that leaves a track's end becomes a dropped item.
 - Time crystals are no inventory item: `[[CrystalManager instance] amount]` is the count on the screen, and
   `-[World craftItem:atWorkbench:withBlockhead:count:]` takes a recipe's crystals from it by itself.
 - What the screen tells a player: `-[World currentTipText]` is the line at the top (`[TipManager instance]`'s

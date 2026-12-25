@@ -35,7 +35,7 @@ const TOOLS: [Tool; 28] = [
         about: "Where a blockhead is, its health, hunger and energy and whether it is busy. Also what a player reads off \
                 the screen: notice (the message at the top, such as why the blockhead is slow), light (0 to 1; below 0.1 \
                 it cannot see and moves and works slowly), daylight (low at night), temperature, environment (how well \
-                it copes with light, temperature and exposure), rain and drowning. work tells what the blockhead is at work on right now: doing, the \
+                it copes with light, temperature and exposure), rain and drowning. trading tells a run of deals at a trade portal that is still going. work tells what the blockhead is at work on right now: doing, the \
 item it works with and, for a dig, tool (right, wrong or hand: a tool that broke shows as bare hand). making tells what the blockhead is \
                 crafting: the item, how many are left, how far the one in work is (done, 0 to 1) and about how many \
                 seconds remain. popup is the alert the game shows over everything, or null: while one is up nothing \
@@ -53,7 +53,12 @@ what stands in a tile too: a ladder, a door, a window, a lantern, a fire. A comm
 legend names the wall's blocks): a room with back walls is shelter, a dot is open air. A tree's tiles read leaves and \
 tree trunk, with what they give. An object tells more where the game shows more: a sign its text, a working bench what \
 it is making and how far it is, a machine its electricity. An animal tells its name, whether it is tame and its fullness. A door reads open or closed: a blockhead walks through \
-a door by itself when the door's bottom tile is level with the floor on both sides. A tree tells the fruit it bears.",
+a door by itself when the door's bottom tile is level with the floor on both sides. A tree tells the fruit it bears. \
+A rail reads as the game shapes it: rail (level), rail sloping up to the east or west, rail at the foot of a slope. \
+tracks lists the rails in view as lines, each from its west end to its east end with its number of rails: rails in \
+neighbouring columns join when they lie level or one apart in height, so one railway that shows as two tracks has a gap \
+between one's east end and the other's west end, and a car that runs off an end falls off and lies there as an item. A \
+rail can only be laid on a tile that has a solid block right under it.",
         takes_tile: false,
         extra: &[("radius", "How many tiles to show in each direction (default 8).")],
     },
@@ -248,7 +253,9 @@ jetfuel: put carried fuel into the jet pack it wears. freeflight: the jet pack's
 name: give the tame animal at a tile a name, args [X, Y, NAME]. \
 trade: at a trade portal (act on it first), what it deals in with prices in copper coins; args [\"buy\"] or [\"sell\"] \
 turn the panel to that side, [\"buy\", ITEM, TIMES] and [\"sell\", ITEM, TIMES] press that item's button, [\"upgrade\"] \
-raises the portal's level so that it deals in more. \
+raises the portal's level so that it deals in more. Deals are made one at a time, a few a second, 30 a command at most: \
+status tells trading until a run is done, another buy or sell is refused until then, [\"stop\"] ends it. Every deal costs \
+the game memory it never gives back, so do not deal by the hundred. \
 move: move carried items to another slot, args [FROM, TO] or [FROM, TO, COUNT], each a slot number or SLOT.PLACE for a \
 place inside the basket in that slot, as in move [\"6\", \"3.1\"]. \
 help: the full list this game build knows, with what each takes.",

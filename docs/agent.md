@@ -103,7 +103,11 @@ thing (a chest with what is in it, a bed, a workbench) up again, as the Remove b
 full inventory it lies on the ground as a dropped item. `drop SLOT [COUNT] [--inside PLACE]` puts carried items on
 the ground at the blockhead's feet, where they stay until `act` on their tile picks them up.
 
-`look` marks air in front of a back wall with a comma and names the wall's blocks in the legend; a tree's tiles read
+`look` names a rail as the game shapes it (`rail`, `rail sloping up to the east` or `west`, `rail at the foot of a
+slope up to ...`) and lists the rails in view as `tracks`, each from its west end to its east end: rails in
+neighbouring columns join when they lie level or one apart in height, so a line that shows as two tracks has a gap,
+and a car that runs off a track's end falls off and lies there as an item. A rail is only laid on a tile with a
+solid block under it. `look` marks air in front of a back wall with a comma and names the wall's blocks in the legend; a tree's tiles read
 `leaves` and `tree trunk` with what they give. Its lists tell what the game shows on such things: a sign's `text`,
 what a working bench is `making` (item, `left`, `done` from 0 to 1, `seconds_left`), a machine's `electricity` and
 how much a flywheel has `stored`, an animal's `name`, whether it is `tame` and its `fullness`, a tree's `fruit`. A
@@ -123,7 +127,9 @@ panel's own button, so a blockhead that is not on screen is put there first and 
 deals in (`count` items for `price` copper coins, a gold coin being 100; rows without a button are counted in
 `not_offered`), `do trade buy` and `do trade sell` turn it to that side, `do trade buy ITEM [stack] [TIMES]` and
 `do trade sell ITEM [TIMES]` press that row's button, and `do trade upgrade` raises the portal's level (the answer
-names what is missing). The tab that changes coins and the job listings are not steered; `do move FROM TO [COUNT]` moves carried items to
+names what is missing). A run of deals is made one at a time: the first at once, the next when it has settled, a
+few a second and 30 a command at most; `status` tells `trading` until the run is done, another buy or sell is
+refused until then, and `do trade stop` ends it. Every deal costs the game memory it never gives back. The tab that changes coins and the job listings are not steered; `do move FROM TO [COUNT]` moves carried items to
 another slot, each side a slot number or `SLOT.PLACE` for a place inside the basket in that slot.
 
 The game marks a tap green when the held item is the right tool for it and red when it is a wrong one. `act` answers
