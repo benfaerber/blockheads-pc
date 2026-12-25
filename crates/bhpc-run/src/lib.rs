@@ -37,6 +37,7 @@ pub mod objchook;
 pub mod overlay;
 pub mod pace;
 pub mod picker;
+pub mod picture;
 #[cfg(feature = "play")]
 pub mod play;
 pub mod png;
@@ -281,6 +282,8 @@ mod tests_objchook;
 mod tests_overlay;
 #[cfg(test)]
 mod tests_picker;
+#[cfg(test)]
+mod tests_picture;
 #[cfg(test)]
 mod tests_script;
 #[cfg(test)]

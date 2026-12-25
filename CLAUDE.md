@@ -335,6 +335,13 @@ Umbrella rules: `../AGENTS.md`.
   then `upgradeToNextLevel`. Presses on top of a deal that has not settled crashed the game ("Error trying to
   subtract items to sell", then a write to 0x1000): `keep_dealing` presses one deal a frame at most, once the coins
   and the items have both changed (1,230 deals in seven minutes then cost about 40 MB and no crash).
+- Paintings: the game's menu scales a picked photo to the painting's pixels (items 212 to 220: 96, 64 or 32 a
+  side, the short side of a landscape or portrait three quarters of that) and orders a
+  `PaintingCraftableItemObject` (`initWithCraftableItem:imageData:outputImageData:`, both PNG data). The painting
+  shows `outputImageData`, which the menu leaves nil (a painting ordered that way is blank), so `paint` fills both
+  with the picture of `picture.rs`. A recipe's "pigment" is item 106: `countOfInventoryItemsOfType:` counts any
+  pigment for it, but the workbench's `subtractItemsFromInventoryOfType:count:dataB:` takes only the very item, so
+  the order names the carried pigment's own item; otherwise the workbench drops the other sources and gives up.
 - A rail's `currentConfiguration` is its shape (`-[Rail updateRailConfiguration]`): 5/2 a slope up to the east/west
   (the next tile that way is solid, or a rail lies one up), 7/4 the same with a level rail on the other side, the
   rest level. Tile byte 0xb is 98 where a rail lies. A car that leaves a track's end becomes a dropped item.

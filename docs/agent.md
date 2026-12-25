@@ -123,6 +123,10 @@ the blockhead's craft for time crystals as the Complete button does, or its slee
 panel's own button, so a blockhead that is not on screen is put there first and the order has to be given again);
 `do jetfuel` and `do freeflight` are the jet pack panel's buttons (not tried in a world with a jet pack);
 `do name X Y NAME` names the tame animal at a tile;
+`do paint X Y ITEM ROWS...` makes a painting at an easel: the game makes one of a photo the player picks, here the
+picture is drawn in the order, each row a word of colour letters (`do help` lists the 26 colours), top row first,
+or all rows in one word with `/` between them; it is stretched over the painting's pixels (32, 64 or 96 a side;
+landscapes and portraits are 4 to 3). `craft` refuses a painting and names this;
 `do trade` is the trade portal's panel, for a blockhead that stands at one (`act` on it): it lists what the portal
 deals in (`count` items for `price` copper coins, a gold coin being 100; rows without a button are counted in
 `not_offered`), `do trade buy` and `do trade sell` turn it to that side, `do trade buy ITEM [stack] [TIMES]` and

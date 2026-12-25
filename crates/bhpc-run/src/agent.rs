@@ -16,13 +16,14 @@ use serde_json::{json, Map, Value};
 use crate::agentctl::{Command, Lean, Server};
 use crate::modglue::Objc;
 use crate::objchook::{ObjcHooks, Runtime, Target};
+use crate::picture::Picture;
 
 const WORLD_UPDATE: &str = "-[World update:accurateDT:pinchScale:dragInProgress:]";
 const WORLD_DEALLOC: &str = "-[World dealloc]";
 const QUEUE: &str = "queueActionWithGoalPos:goalInteraction:pathType:interactionObjectID:craftableItemObject:\
 craftCountOrExtraData:disableCancelCheck:isAI:";
 /// What `do` knows, each with the words it takes.
-const EXTRAS: [&str; 12] = [
+const EXTRAS: [&str; 13] = [
     "help: this list",
     "popup: the alert the game shows over everything, with its title, message and buttons",
     "press CAPTION: press the button of that alert (or of another panel drawn like it) that shows this caption",
@@ -34,6 +35,14 @@ const EXTRAS: [&str; 12] = [
     "jetfuel: put carried fuel into the jet pack the blockhead wears; status tells jetpack",
     "freeflight: the jet pack's free flight button",
     "name X Y NAME: give the tame animal at that tile a name",
+    "paint X Y ITEM ROWS...: make a painting at the easel at that tile, of a picture drawn here. ITEM is the \
+     painting's number in the easel's recipes; each row is a word of colour letters, top row first, all the same \
+     length, 96 at most (rows may also come in one word with / between them). The picture is stretched over the \
+     painting, so keep its shape: square, 4 wide to 3 high for a landscape, 3 to 4 for a portrait (16 by 12 letters, \
+     say). A small painting covers one tile and holds 32 pixels a side, a medium one 64, a large one 96. The \
+     blockhead must carry what the recipe needs, a pigment of any colour among it. Letters: w white, k black, 1 light grey, 2 grey, 3 dark grey, r red, R dark red, o orange, y yellow, \
+     Y gold, g green, G dark green, l lime, c cyan, t teal, b blue, B dark blue, s sky blue, p purple, P dark \
+     purple, m magenta, i pink, n brown, N dark brown, a sand, f skin",
     "trade: at a trade portal (act on it first and wait until the blockhead stands there): what it deals in, with \
      prices in copper coins, and the coins carried",
     "trade buy | trade sell: turn the panel to that side and list it. trade buy ITEM [stack] [TIMES] and trade sell \
@@ -65,6 +74,9 @@ const DEALS_A_COMMAND: u32 = 100;
 const DEAL_GAP_FRAMES: u32 = 6;
 const DEAL_PATIENCE_FRAMES: u32 = 300;
 const TRADE_PORTAL: u32 = 50;
+/// The item a recipe names for "any pigment", and the pigments there are (`itemTypeIsPigment`).
+const ANY_PIGMENT: u32 = 106;
+const PIGMENTS: [u32; 8] = [56, 57, 99, 100, 101, 109, 110, 119];
 const MACRO_TILES: u32 = 32;
 const TILE_FITTING: usize = 0xc;
 const FITTED_DOOR: u8 = 70;
@@ -85,6 +97,23 @@ fn itemless_tile(kind: u8) -> Option<&'static str> {
         _ => None,
     }
 }
+/// The pixels of the picture each kind of painting holds: the game scales a photo to these
+/// (`-[CraftUI imagePickerFinishedWithImage:]`) and keeps it as a PNG.
+fn painting_pixels(item: u32) -> Option<(u32, u32)> {
+    match item {
+        212 => Some((96, 96)),
+        213 => Some((96, 72)),
+        214 => Some((72, 96)),
+        215 => Some((64, 64)),
+        216 => Some((64, 48)),
+        217 => Some((48, 64)),
+        218 => Some((32, 32)),
+        219 => Some((32, 24)),
+        220 => Some((24, 32)),
+        _ => None,
+    }
+}
+
 /// How the game shapes a rail (`currentConfiguration`): it makes one a slope when the next tile along is solid or the
 /// next rail lies one higher, and a foot when a level rail leads up to it from the other side.
 fn rail_words(shape: u32) -> &'static str {
@@ -268,6 +297,8 @@ struct Recipe(Vec<u32>);
 
 impl Recipe {
     const WORDS: u32 = 31;
+    /// Where the eight source items start.
+    const SOURCES: usize = 2;
     const LEVELS: u32 = 6;
     const MOST: u32 = 64;
 
@@ -933,6 +964,7 @@ impl Scene<'_> {
             "jetfuel" => self.jet(blockhead, "fuel"),
             "freeflight" => self.jet(blockhead, "flight"),
             "name" => self.name_pet(args),
+            "paint" => self.paint(blockhead, args),
             "trade" => self.trade(blockhead, args),
             other => Err(format!("unknown action \"{other}\" (do help lists them)")),
         }
@@ -1784,6 +1816,9 @@ impl Scene<'_> {
         let recipe = list
             .get(item as usize)
             .ok_or(format!("this workbench makes {} things, numbered from 0: there is no item {item}", list.len()))?;
+        if painting_pixels(recipe.makes().0).is_some() {
+            return Err(format!("a painting needs its picture: do paint {x} {y} {item} ROWS... (do help tells how)"));
+        }
         let told = self.recipe(blockhead, workbench, item as usize, recipe);
         if told["can_craft"] != true {
             return Err(format!("the blockhead does not carry what this needs: {}", told["needs"]));
@@ -1809,6 +1844,74 @@ impl Scene<'_> {
         };
         self.objc.send(self.c, object, "release", &[]);
         done
+    }
+
+    /// A pigment the blockhead carries, baskets included. A recipe asks for "pigment" (any of them) and the game's
+    /// menu names the one it takes before it orders the craft: the workbench only takes the very item it is told.
+    fn carried_pigment(&mut self, blockhead: u32) -> Option<u32> {
+        let slots = self.objc.send(self.c, blockhead, "inventoryItems", &[]);
+        let mut stacks = self.array(slots);
+        while let Some(stack) = stacks.pop() {
+            let Some(first) = self.array(stack).first().copied() else { continue };
+            let inside = self.objc.send(self.c, first, "subItems", &[]);
+            stacks.extend(self.array(inside));
+            let item = self.objc.send(self.c, first, "itemType", &[]);
+            if PIGMENTS.contains(&item) {
+                return Some(item);
+            }
+        }
+        None
+    }
+
+    /// A painting: the game makes one of a photo the player picks, scaled to the painting's pixels and kept as a
+    /// PNG in a `PaintingCraftableItemObject`. Here the picture is one the agent drew.
+    fn paint(&mut self, blockhead: u32, args: &[String]) -> Result<Value, String> {
+        let usage =
+            "paint needs X Y of the easel, the ITEM number of a painting in its recipes, and the picture's rows";
+        let number = |at: usize| args.get(at).and_then(|word| word.parse::<i32>().ok());
+        let (x, y) = number(0).zip(number(1)).ok_or(usage)?;
+        let item = args.get(2).and_then(|word| word.parse::<usize>().ok()).ok_or(usage)?;
+        let picture = Picture::drawn(args.get(3..).unwrap_or_default())?;
+        let workbench = self.workbench(x, y)?;
+        let list = self.recipe_list(workbench);
+        let recipe = list
+            .get(item)
+            .ok_or(format!("this workbench makes {} things, numbered from 0: there is no item {item}", list.len()))?;
+        let told = self.recipe(blockhead, workbench, item, recipe);
+        let (width, height) = painting_pixels(recipe.makes().0)
+            .ok_or(format!("item {item} here is {}, which is no painting (see recipes)", told["makes"]))?;
+        if told["can_craft"] != true {
+            return Err(format!("the blockhead does not carry what this needs: {}", told["needs"]));
+        }
+        let class = self.objc.class(self.c, "PaintingCraftableItemObject");
+        if class == 0 {
+            return Err("this build of the game has no paintings".to_string());
+        }
+        let image = self.objc.new_data(self.c, &picture.png(width, height));
+        self.leave_chest(blockhead);
+        self.watch(blockhead);
+        let mut words = recipe.0.clone();
+        let pigment = self.carried_pigment(blockhead).ok_or("the blockhead carries no pigment")?;
+        for source in words[Recipe::SOURCES..Recipe::SOURCES + 8].iter_mut().filter(|source| **source == ANY_PIGMENT) {
+            *source = pigment;
+        }
+        words.extend([image, image]);
+        let object = self.objc.send(self.c, class, "alloc", &[]);
+        let object = self.objc.send(self.c, object, "initWithCraftableItem:imageData:outputImageData:", &words);
+        self.objc.send(
+            self.c,
+            self.world,
+            "craftItem:atWorkbench:withBlockhead:count:",
+            &[object, workbench, blockhead, 1],
+        );
+        self.objc.send(self.c, object, "release", &[]);
+        Ok(json!({
+            "painting": told["makes"],
+            "pixels": [width, height],
+            "drawn": [picture.size().0, picture.size().1],
+            "pigment": self.item_name(pigment),
+            "status": self.status(blockhead),
+        }))
     }
 
     fn is_chest(&mut self, object: u32) -> bool {
