@@ -60,7 +60,9 @@ how much of it is left, from 1 down to 0, where it breaks (of a stack, the most 
     Tool {
         name: "act",
         about: "Do what a tap on a tile does with the held item: dig a block, chop a tree, pick fruit, place the held \
-block, open the chest that stands there. The blockhead walks there first.",
+block, open the chest that stands there. The blockhead walks there first. The answer carries the game's green or red \
+highlight: tool is right or wrong (absent when the held item makes no difference), and right_tools lists the carried \
+items the game would mark green for this, with their slot (and inside for a place in a basket).",
         takes_tile: true,
         extra: &[],
     },

@@ -103,6 +103,11 @@ thing (a chest with what is in it, a bed, a workbench) up again, as the Remove b
 full inventory it lies on the ground as a dropped item. `drop SLOT [COUNT] [--inside PLACE]` puts carried items on
 the ground at the blockhead's feet, where they stay until `act` on their tile picks them up.
 
+The game marks a tap green when the held item is the right tool for it and red when it is a wrong one. `act` answers
+the same: `tool` is `right` or `wrong` (absent when the held item makes no difference, as with bare hands), and
+when the held item is not the right one `right_tools` lists the carried items the game would mark green, each with
+its `slot` and, in a basket, its `inside` place, ready for `select`.
+
 `attack X Y` is a tap on an animal: the nearest one within 8 tiles of that tile (they move while a caller thinks) is
 followed and struck once with the held item; `look` lists each animal's `health` (1 down to 0), so a caller sees the
 hit land. A flint spear takes two strikes for a drop bear. With the animal's food or shears held the game feeds or

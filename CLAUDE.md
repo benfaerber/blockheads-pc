@@ -308,6 +308,11 @@ Umbrella rules: `../AGENTS.md`.
   array). The panel's buttons (`-[AddFuelUI fuelButton:]`) call `addToFuelForItem:` and the blockhead's
   `subtractItemsFromInventoryOfType:count:`; `fuel` does the same. An empty burner leaves the craft waiting
   (`crafting` stays true) with the notice "... IS OUT OF FUEL.".
+- The green or red of a tap's highlight is `-[Blockhead goodOrBadInteractionForAction:]`: it returns a struct
+  (`{InteractionTestResult=iiSS}`, first word 1 right tool, -1 wrong, 0 no difference), so its code is called with
+  the place for the answer first (`methodForSelector:`, then out, self, selector, action). The `Action` to ask about
+  another item comes from `initWithGoalPos:...interactionItem:itemIndex:itemSubIndex:interactionObjectID:...`; its
+  64-bit object id sits at an even stack word, so one word of padding goes before it.
 - Time crystals are no inventory item: `[[CrystalManager instance] amount]` is the count on the screen, and
   `-[World craftItem:atWorkbench:withBlockhead:count:]` takes a recipe's crystals from it by itself.
 - What the screen tells a player: `-[World currentTipText]` is the line at the top (`[TipManager instance]`'s

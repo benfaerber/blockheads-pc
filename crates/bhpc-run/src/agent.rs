@@ -20,6 +20,9 @@ const WORLD_UPDATE: &str = "-[World update:accurateDT:pinchScale:dragInProgress:
 const WORLD_DEALLOC: &str = "-[World dealloc]";
 const QUEUE: &str = "queueActionWithGoalPos:goalInteraction:pathType:interactionObjectID:craftableItemObject:\
 craftCountOrExtraData:disableCancelCheck:isAI:";
+const GOOD_OR_BAD: &str = "goodOrBadInteractionForAction:";
+const NEW_ACTION: &str = "initWithGoalPos:goalInteraction:pathType:interactionItem:itemIndex:itemSubIndex:\
+interactionObjectID:craftableItemObject:craftCountOrExtraData:isAI:inventoryChange:";
 const INTERACTION: &str =
     "currentInteractionTypeForTile:atPos:pickupRejectedDueToInventoryFull:includeActions:faceIndex:allowProtectedActions:";
 /// How long a command waits for a frame of the game.
@@ -668,7 +671,87 @@ impl Scene<'_> {
             other => format!("interaction {other}"),
         };
         let waiting = self.objc.send(self.c, blockhead, "actionCount", &[]);
-        Ok(json!({ "queued": true, "action": action, "queued_actions": waiting }))
+        let mut told = json!({ "queued": true, "action": action, "queued_actions": waiting });
+        if interaction != MOVE {
+            self.tell_tool(blockhead, x, y, interaction, &mut told);
+        }
+        Ok(told)
+    }
+
+    /// The game's verdict on an action, the green or red of its highlight: 1 when the action's item is the right
+    /// tool for it, -1 when it is a wrong one, 0 when the item makes no difference. The method returns a struct, so
+    /// its code is called with the place for the answer first.
+    fn verdict(&mut self, blockhead: u32, action: u32) -> i32 {
+        let test = self.objc.sel(self.c, GOOD_OR_BAD);
+        let code = self.objc.send(self.c, blockhead, "methodForSelector:", &[test]);
+        if code == 0 || action == 0 {
+            return 0;
+        }
+        self.with_scratch(16, |scene, out| {
+            let _ = scene.c.call(code, &[out, blockhead, test, action]);
+            scene.word(out) as i32
+        })
+    }
+
+    /// The verdict the same action would get with another carried item. The object id is a 64-bit argument, which the
+    /// ARM calling convention puts at an even word: one word of padding comes before it.
+    fn verdict_with(&mut self, blockhead: u32, goal: [u32; 3], item: u32, slot: u32, place: u32) -> i32 {
+        let class = self.objc.class(self.c, "Action");
+        let made = self.objc.send(self.c, class, "alloc", &[]);
+        let object = self.object_id(goal[0] as i32, goal[1] as i32);
+        let args = [goal[0], goal[1], goal[2], 0, item, slot, place, 0, object[0], object[1], 0, 0, 0, 0];
+        let action = self.objc.send(self.c, made, NEW_ACTION, &args);
+        let verdict = self.verdict(blockhead, action);
+        self.objc.send(self.c, action, "release", &[]);
+        verdict
+    }
+
+    fn right_tool(&mut self, blockhead: u32, goal: [u32; 3], stack: u32, slot: u32, place: u32) -> Option<Value> {
+        let item = self.array(stack).first().copied()?;
+        if self.verdict_with(blockhead, goal, item, slot, place) <= 0 {
+            return None;
+        }
+        let kind = self.objc.send(self.c, item, "itemType", &[]);
+        let mut told = json!({ "item": self.item_name(kind).unwrap_or(format!("item {kind}")), "slot": slot });
+        if place != NO_SLOT {
+            told["inside"] = json!(place);
+        }
+        Some(told)
+    }
+
+    /// The carried items the game would mark green for this action, with where they are: in a slot, or in a place
+    /// inside the basket of a slot.
+    fn right_tools(&mut self, blockhead: u32, goal: [u32; 3]) -> Vec<Value> {
+        let slots = self.objc.send(self.c, blockhead, "inventoryItems", &[]);
+        let mut found = Vec::new();
+        for (slot, stack) in self.array(slots).into_iter().enumerate() {
+            found.extend(self.right_tool(blockhead, goal, stack, slot as u32, NO_SLOT));
+            let container = self.array(stack).first().copied().unwrap_or(0);
+            let inside = self.objc.send(self.c, container, "subItems", &[]);
+            for (place, stack) in self.array(inside).into_iter().enumerate() {
+                found.extend(self.right_tool(blockhead, goal, stack, slot as u32, place as u32));
+            }
+        }
+        found
+    }
+
+    /// Says what a player reads off the highlight of a queued action: whether the held item is the right tool, and
+    /// when it is not, which carried items are.
+    fn tell_tool(&mut self, blockhead: u32, x: i32, y: i32, interaction: u32, told: &mut Value) {
+        let queued = self.objc.send(self.c, blockhead, "actionQueue", &[]);
+        let last = self.objc.send(self.c, queued, "lastObject", &[]);
+        let verdict = self.verdict(blockhead, last);
+        if verdict > 0 {
+            told["tool"] = json!("right");
+            return;
+        }
+        if verdict < 0 {
+            told["tool"] = json!("wrong");
+        }
+        let better = self.right_tools(blockhead, [x as u32, y as u32, interaction]);
+        if !better.is_empty() {
+            told["right_tools"] = json!(better);
+        }
     }
 
     fn go(&mut self, blockhead: u32, x: i32, y: i32) -> Result<Value, String> {
