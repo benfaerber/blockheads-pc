@@ -253,9 +253,8 @@ jetfuel: put carried fuel into the jet pack it wears. freeflight: the jet pack's
 name: give the tame animal at a tile a name, args [X, Y, NAME]. \
 trade: at a trade portal (act on it first), what it deals in with prices in copper coins; args [\"buy\"] or [\"sell\"] \
 turn the panel to that side, [\"buy\", ITEM, TIMES] and [\"sell\", ITEM, TIMES] press that item's button, [\"upgrade\"] \
-raises the portal's level so that it deals in more. Deals are made one at a time, a few a second, 30 a command at most: \
-status tells trading until a run is done, another buy or sell is refused until then, [\"stop\"] ends it. Every deal costs \
-the game memory it never gives back, so do not deal by the hundred. \
+raises the portal's level so that it deals in more. Deals are made one at a time, a few a second, 100 a command at most: \
+status tells trading until a run is done, another buy or sell is refused until then, [\"stop\"] ends it. \
 move: move carried items to another slot, args [FROM, TO] or [FROM, TO, COUNT], each a slot number or SLOT.PLACE for a \
 place inside the basket in that slot, as in move [\"6\", \"3.1\"]. \
 help: the full list this game build knows, with what each takes.",

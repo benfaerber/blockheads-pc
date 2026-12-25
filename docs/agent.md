@@ -128,8 +128,8 @@ deals in (`count` items for `price` copper coins, a gold coin being 100; rows wi
 `not_offered`), `do trade buy` and `do trade sell` turn it to that side, `do trade buy ITEM [stack] [TIMES]` and
 `do trade sell ITEM [TIMES]` press that row's button, and `do trade upgrade` raises the portal's level (the answer
 names what is missing). A run of deals is made one at a time: the first at once, the next when it has settled, a
-few a second and 30 a command at most; `status` tells `trading` until the run is done, another buy or sell is
-refused until then, and `do trade stop` ends it. Every deal costs the game memory it never gives back. The tab that changes coins and the job listings are not steered; `do move FROM TO [COUNT]` moves carried items to
+few a second and 100 a command at most; `status` tells `trading` until the run is done, another buy or sell is
+refused until then, and `do trade stop` ends it. The tab that changes coins and the job listings are not steered; `do move FROM TO [COUNT]` moves carried items to
 another slot, each side a slot number or `SLOT.PLACE` for a place inside the basket in that slot.
 
 The game marks a tap green when the held item is the right tool for it and red when it is a wrong one. `act` answers

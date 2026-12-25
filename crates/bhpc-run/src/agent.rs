@@ -38,7 +38,7 @@ const EXTRAS: [&str; 12] = [
      prices in copper coins, and the coins carried",
     "trade buy | trade sell: turn the panel to that side and list it. trade buy ITEM [stack] [TIMES] and trade sell \
      ITEM [TIMES] press that item's button (trade buy oil 3; stack takes the row's stack button). The first deal is \
-     made at once, the rest one at a time over the next seconds, 30 a command at most: status tells trading until \
+     made at once, the rest one at a time over the next seconds, 100 a command at most: status tells trading until \
      they are done, and no other buy or sell is taken until then. trade stop ends the run",
     "trade upgrade: raise the trade portal's level, which makes it deal in more; the answer names what is missing",
 ];
@@ -61,7 +61,7 @@ const DOOR: u32 = 20;
 const RAIL: u32 = 40;
 /// The most deals one command starts, how many frames lie between two of them at least, and how long one may take
 /// to settle before the run is given up.
-const DEALS_A_COMMAND: u32 = 30;
+const DEALS_A_COMMAND: u32 = 100;
 const DEAL_GAP_FRAMES: u32 = 6;
 const DEAL_PATIENCE_FRAMES: u32 = 300;
 const TRADE_PORTAL: u32 = 50;
@@ -727,9 +727,7 @@ impl Scene<'_> {
             "copper_coins": offer.price,
             "deals_to_come": left,
             "note": "deals are made one at a time, a few a second: status tells trading until the run is done, and \
-                     another trade buy or sell is refused until then. The price moves with every deal. Every deal \
-                     costs the game memory it never gives back (some hundreds of deals and it has to be started \
-                     again), so deal for what is needed, not for sport.",
+                     another trade buy or sell is refused until then. The price moves with every deal.",
         }))
     }
 

@@ -333,8 +333,8 @@ Umbrella rules: `../AGENTS.md`.
   gives the items a moment later, selling the other way round. `setWorkbenchChoiceUIOption:1` then
   `setTradePortal:blockhead:` turns the panel to Sell. Upgrade = `takeItemsFromBlockheadForUpgradeToNextLevel`
   then `upgradeToNextLevel`. Presses on top of a deal that has not settled crashed the game ("Error trying to
-  subtract items to sell", then a write to 0x1000), and every rebuild of the list leaks (the labels' bitmaps), about
-  0.8 MB a deal: `keep_dealing` presses one deal a frame at most, once the coins and the items have both changed.
+  subtract items to sell", then a write to 0x1000): `keep_dealing` presses one deal a frame at most, once the coins
+  and the items have both changed (1,230 deals in seven minutes then cost about 40 MB and no crash).
 - A rail's `currentConfiguration` is its shape (`-[Rail updateRailConfiguration]`): 5/2 a slope up to the east/west
   (the next tile that way is solid, or a rail lies one up), 7/4 the same with a level rail on the other side, the
   rest level. Tile byte 0xb is 98 where a rail lies. A car that leaves a track's end becomes a dropped item.
