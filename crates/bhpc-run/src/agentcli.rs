@@ -17,6 +17,10 @@ pub const USAGE: &str = "usage: bhpc-run agent [--port N] [--blockhead NAME] COM
   select SLOT             hold the item of an inventory slot
   use                     use the held item on the blockhead itself (eat the held food)
   stop                    drop everything the blockhead was told to do
+  sleep                   lie down and sleep where the blockhead stands (it wakes up rested)
+  wake                    wake a sleeping blockhead
+  follow                  keep the game's camera on the blockhead
+  resume                  leave the game's pause menu
   wait [--wait S]         wait until the blockhead has nothing left to do
   mcp                     serve these commands as MCP tools on stdin/stdout
 The game must run with \"AI control\" switched on (bhpc-run --agent).";

@@ -250,6 +250,9 @@ Umbrella rules: `../AGENTS.md`.
   `currentInteractionTypeForTile:...` chose). `-[World queueBlockheadAIActionToTile:...]` is the game's own idle AI:
   called from the host it queued nothing (its `isAI` actions were refused for the player's blockhead).
 - Try it headless: start a scratch world with `--agent --agent-port N`, then `bhpc-run agent --port N look`.
+- The game opens its pause menu after less than a minute without touches (`World.pauseIdleTimer`); agent commands are
+  not touches, so `Agent::frame` calls `resetPauseIdleTimer` every 120 frames. `Blockhead.paused` is true in that menu
+  (`game_paused` in `status`); `pauseResumeButtonTapped` leaves it.
 
 ## Frame watchdog (hang reports)
 - Play mode logs `[hang]` lines when no frame was presented for 10 s (`bhpc-run/src/hang.rs`): every guest thread's

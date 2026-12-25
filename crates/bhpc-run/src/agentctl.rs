@@ -38,6 +38,10 @@ pub enum Command {
     Select { who: Option<String>, slot: u32 },
     Use { who: Option<String> },
     Stop { who: Option<String> },
+    Sleep { who: Option<String> },
+    Wake { who: Option<String> },
+    Follow { who: Option<String> },
+    Resume { who: Option<String> },
 }
 
 struct Fields<'a> {
@@ -75,6 +79,10 @@ impl Command {
             "select" => Command::Select { who: f.who(), slot: f.number("slot")? },
             "use" => Command::Use { who: f.who() },
             "stop" => Command::Stop { who: f.who() },
+            "sleep" => Command::Sleep { who: f.who() },
+            "wake" => Command::Wake { who: f.who() },
+            "follow" => Command::Follow { who: f.who() },
+            "resume" => Command::Resume { who: f.who() },
             other => return Err(format!("unknown command \"{other}\"")),
         })
     }
@@ -90,6 +98,10 @@ impl Command {
             Command::Select { who, slot } => ("select", who, json!({ "slot": slot })),
             Command::Use { who } => ("use", who, json!({})),
             Command::Stop { who } => ("stop", who, json!({})),
+            Command::Sleep { who } => ("sleep", who, json!({})),
+            Command::Wake { who } => ("wake", who, json!({})),
+            Command::Follow { who } => ("follow", who, json!({})),
+            Command::Resume { who } => ("resume", who, json!({})),
         };
         object["cmd"] = json!(name);
         if let Some(who) = who {
@@ -108,7 +120,11 @@ impl Command {
             | Command::Act { who, .. }
             | Command::Select { who, .. }
             | Command::Use { who }
-            | Command::Stop { who } => who.as_deref(),
+            | Command::Stop { who }
+            | Command::Sleep { who }
+            | Command::Wake { who }
+            | Command::Follow { who }
+            | Command::Resume { who } => who.as_deref(),
         }
     }
 }

@@ -57,7 +57,9 @@ impl FakeGame {
             Command::Inventory { .. } => json!({ "slots": [] }),
             Command::Go { x, y, .. } | Command::Act { x, y, .. } => json!({ "queued": true, "x": x, "y": y }),
             Command::Select { slot, .. } => json!({ "selected_slot": slot }),
-            Command::Use { .. } | Command::Stop { .. } => json!({ "idle": true }),
+            Command::Use { .. } | Command::Stop { .. } | Command::Wake { .. } => json!({ "idle": true }),
+            Command::Sleep { .. } => json!({ "asleep": true }),
+            Command::Follow { .. } | Command::Resume { .. } => json!({ "game_paused": false }),
         })
     }
 }
@@ -111,6 +113,10 @@ fn commands_survive_the_trip_through_json() {
         Command::Select { who: who.clone(), slot: 2 },
         Command::Use { who: who.clone() },
         Command::Stop { who: who.clone() },
+        Command::Sleep { who: who.clone() },
+        Command::Wake { who: None },
+        Command::Follow { who: who.clone() },
+        Command::Resume { who: None },
     ];
     for command in all {
         let json = command.to_json();

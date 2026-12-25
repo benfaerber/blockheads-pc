@@ -34,7 +34,23 @@ fn the_handshake_lists_the_tools() {
     assert_eq!(replies[2], json!({ "jsonrpc": "2.0", "id": 3, "result": {} }));
     let tools = replies[3]["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["blockheads", "status", "look", "inventory", "go", "act", "select", "use", "stop", "wait"]);
+    let expected = [
+        "blockheads",
+        "status",
+        "look",
+        "inventory",
+        "go",
+        "act",
+        "select",
+        "use",
+        "stop",
+        "sleep",
+        "wake",
+        "follow",
+        "resume",
+        "wait",
+    ];
+    assert_eq!(names, expected);
     let schema = |name: &str| &tools[names.iter().position(|n| *n == name).unwrap()]["inputSchema"];
     assert_eq!(schema("go")["required"], json!(["x", "y"]));
     assert_eq!(schema("go")["properties"]["wait_seconds"]["type"], "integer");

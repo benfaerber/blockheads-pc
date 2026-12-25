@@ -27,6 +27,7 @@ const PATIENCE: Duration = Duration::from_secs(5);
 const LEGEND: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 /// `sizeof(Tile)`, the byte of a tile that says what the block holds, and the block type of an empty tile.
 const TILE_SIZE: u32 = 64;
+const IDLE_RESET_FRAMES: u32 = 120;
 const TILE_CONTENTS: usize = 3;
 const TILE_AIR: u8 = 2;
 /// The interactions seen so far: a plain walk, removing a block or what a tile holds, placing the held block.
@@ -159,6 +160,7 @@ impl Scene<'_> {
             "idle": actions == 0 && !busy,
             "queued_actions": actions,
             "asleep": self.flag(blockhead, "asleep"),
+            "game_paused": self.flag(blockhead, "paused"),
             "holding": self.item_name(held).unwrap_or("nothing".to_string()),
             "selected_slot": self.objc.send(self.c, blockhead, "selectedToolIndex", &[]),
             "health": self.float(blockhead, "health"),
@@ -340,6 +342,20 @@ impl Scene<'_> {
         Ok(json!({ "used": self.item_name(held).unwrap_or(format!("item {held}")), "left": after }))
     }
 
+    fn sleep(&mut self, blockhead: u32) -> Result<Value, String> {
+        if !self.flag(blockhead, "asleep") {
+            if !self.flag(blockhead, "canSleepOnSpot") {
+                let name = self.name(blockhead);
+                let energy = self.float(blockhead, "energy");
+                return Err(format!(
+                    "{name} cannot sleep now (energy {energy}): a blockhead sleeps when it is tired and stands on the ground"
+                ));
+            }
+            self.objc.send(self.c, blockhead, "sleepOnSpotIfPossible", &[]);
+        }
+        Ok(self.status(blockhead))
+    }
+
     fn run(&mut self, command: &Command) -> Result<Value, String> {
         if let Command::Blockheads = command {
             let all = self.blockheads();
@@ -361,6 +377,21 @@ impl Scene<'_> {
                 self.objc.send(self.c, blockhead, "stopAllActions", &[]);
                 Ok(self.status(blockhead))
             }
+            Command::Sleep { .. } => self.sleep(blockhead),
+            Command::Wake { .. } => {
+                self.objc.send(self.c, blockhead, "wakeUp", &[]);
+                Ok(self.status(blockhead))
+            }
+            Command::Follow { .. } => {
+                self.objc.send(self.c, self.world, "setFollowingBlockhead:", &[1]);
+                Ok(self.status(blockhead))
+            }
+            Command::Resume { .. } => {
+                if self.flag(blockhead, "paused") {
+                    self.objc.send(self.c, self.world, "pauseResumeButtonTapped", &[]);
+                }
+                Ok(self.status(blockhead))
+            }
         }
     }
 }
@@ -374,6 +405,7 @@ pub(crate) struct Agent {
     game: Game,
     server: Server,
     waiting: AtomicBool,
+    frames: AtomicU32,
 }
 
 impl Agent {
@@ -395,6 +427,7 @@ impl Agent {
             game,
             server,
             waiting: AtomicBool::new(true),
+            frames: AtomicU32::new(0),
         };
         let target = |s: &str| Target::parse(s).expect("valid target");
         let world = agent.world.clone();
@@ -420,6 +453,10 @@ impl Agent {
             self.install(c);
         }
         let world = self.world.load(Ordering::Relaxed);
+        // The game pauses itself after a while without touches; an agent's commands are not touches.
+        if world != 0 && self.frames.fetch_add(1, Ordering::Relaxed) % IDLE_RESET_FRAMES == 0 {
+            self.objc.send(c, world, "resetPauseIdleTimer", &[]);
+        }
         self.server.inbox().serve(|command| {
             if world == 0 {
                 return Err("no world is open in the game".to_string());

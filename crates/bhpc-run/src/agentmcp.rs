@@ -21,7 +21,7 @@ struct Tool {
     extra: Option<(&'static str, &'static str)>,
 }
 
-const TOOLS: [Tool; 10] = [
+const TOOLS: [Tool; 14] = [
     Tool {
         name: "blockheads",
         about: "List the blockheads that can be steered, with position and state.",
@@ -62,6 +62,22 @@ block. The blockhead walks there first.",
         extra: None,
     },
     Tool { name: "stop", about: "Drop everything the blockhead was told to do.", takes_tile: false, extra: None },
+    Tool {
+        name: "sleep",
+        about:
+            "Lie down and sleep where the blockhead stands. A blockhead whose energy is near 0 barely moves until it \
+                has slept; it wakes up by itself when rested.",
+        takes_tile: false,
+        extra: None,
+    },
+    Tool { name: "wake", about: "Wake a sleeping blockhead.", takes_tile: false, extra: None },
+    Tool { name: "follow", about: "Keep the game's camera on the blockhead.", takes_tile: false, extra: None },
+    Tool {
+        name: "resume",
+        about: "Leave the game's pause menu. A status with game_paused true means nothing happens until this is sent.",
+        takes_tile: false,
+        extra: None,
+    },
     Tool {
         name: "wait",
         about: "Wait until the blockhead has nothing left to do, then report its status.",

@@ -20,7 +20,18 @@ bhpc-run agent inventory
 bhpc-run agent select 1                   # hold the item of inventory slot 1
 bhpc-run agent use                        # use the held item on the blockhead itself (eat)
 bhpc-run agent stop
+bhpc-run agent sleep                      # lie down and sleep on the spot; the blockhead wakes up rested
+bhpc-run agent wake
+bhpc-run agent follow                     # keep the game's camera on the blockhead
+bhpc-run agent resume                     # leave the game's pause menu
 ```
+
+A blockhead gets tired: every dig, chop and placed block costs energy, and one whose `energy` (in `status`) is near 0
+barely moves until it has slept. `sleep` works once the blockhead is tired (it was refused at energy 0.70 and
+accepted at 0.59) and stands on the ground; the blockhead wakes up by itself when rested. Left alone at energy 0 it
+lies down by itself.
+`status` also says `game_paused`: in the pause menu nothing that was queued happens until `resume`. While AI control
+is on, the game does not open that menu by itself after a while without touches.
 
 `--blockhead NAME` picks a blockhead by name (default: the one being played, or the only one); `--port N` matches
 the game's `--agent-port N` (default 47651). Exit code 1 and a message when the game refuses (tile out of reach,
