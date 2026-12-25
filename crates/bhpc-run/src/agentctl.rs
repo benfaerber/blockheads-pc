@@ -347,7 +347,7 @@ impl Report<'_> {
         let legend = self.0.get("legend").and_then(Value::as_object).unwrap_or(&empty);
         let keys: Vec<String> = legend.iter().map(|(k, v)| format!("{k} = {}", v.as_str().unwrap_or("?"))).collect();
         text += &format!("Legend: {}\n", keys.join(", "));
-        for extra in ["objects", "dropped", "creatures", "note"] {
+        for extra in ["objects", "plants", "dropped", "creatures", "note"] {
             if let Some(v) = self.0.get(extra) {
                 text += &format!("{extra}: {v}\n");
             }

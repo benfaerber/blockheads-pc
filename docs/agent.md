@@ -54,7 +54,11 @@ lies down by itself.
 
 `look` lists, under the map, `dropped` (the items lying loose in a tile, by name and count) and `creatures` (the
 animals a tap would hit, by kind: `dodo`, `dropbear`, ...), next to `objects`. Animals far from the camera are
-not loaded and do not show.
+not loaded and do not show. `plants` lists what grows, at the tile it grows from: each tree with its `kind` ("pine
+tree", "orange tree", ...) and `height`, each crop with its `kind` and whether it is `flowering`; the map itself
+names a tree's tiles by what they give ("wood", "stick", the fruit). A tile of air that holds a ladder, a door, a
+window, a torch or lantern, a fire, an egg, a rail or another placed thing is named by it ("ladder (not solid)").
+`use` with a piece of clothing held puts it on (it moves to inventory slot 0).
 `status` also says `game_paused`: in the pause menu nothing that was queued happens until `resume`. While AI control
 is on, the game does not open that menu by itself after a while without touches.
 

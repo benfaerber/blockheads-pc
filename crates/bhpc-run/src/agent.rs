@@ -48,6 +48,57 @@ const DIG: u32 = 1;
 const PLACE: u32 = 3;
 const PUT_DOWN: u32 = 2;
 const USE_OBJECT: u32 = 5;
+/// The game's object types for what stands in a tile that the tile's own block says nothing about, with the word for
+/// the ones no item names.
+const PLACED: [(u32, &str); 22] = [
+    (16, "fire"),
+    (17, "torch"),
+    (19, "ladder"),
+    (20, "door"),
+    (30, "egg"),
+    (31, "window"),
+    (32, "boat"),
+    (38, "wire"),
+    (40, "rail"),
+    (41, "hand car"),
+    (42, "steam train"),
+    (43, "freight car"),
+    (44, "passenger car"),
+    (48, "trading post"),
+    (49, "train station"),
+    (50, "trade portal"),
+    (52, "painting"),
+    (53, "column"),
+    (54, "stairs"),
+    (55, "elevator motor"),
+    (56, "elevator shaft"),
+    (64, "mirror"),
+];
+/// The object types of trees (the first eleven) and plants, each found at the tile it grows from.
+const TREES: usize = 11;
+const GROWING: [(u32, &str); 21] = [
+    (1, "apple tree"),
+    (2, "maple tree"),
+    (3, "mango tree"),
+    (4, "pine tree"),
+    (5, "cactus"),
+    (6, "coconut palm"),
+    (7, "orange tree"),
+    (8, "cherry tree"),
+    (9, "coffee tree"),
+    (37, "lime tree"),
+    (57, "gem tree"),
+    (10, "flax"),
+    (11, "sunflower"),
+    (12, "corn"),
+    (27, "carrot"),
+    (33, "chilli"),
+    (34, "kelp"),
+    (58, "vine"),
+    (59, "tulip"),
+    (61, "wheat"),
+    (62, "tomato"),
+];
 /// How far from the named tile `attack` still finds its animal: they do not stand still.
 const ATTACK_REACH: i32 = 8;
 /// The chest type of the portal chest, whose things live on the game's servers, and the game's "no slot" (-1).
@@ -274,9 +325,49 @@ impl Scene<'_> {
             (true, Some(held)) => format!("{block} with {held}"),
             (true, None) => block,
             (false, Some(held)) => format!("{held} (not solid)"),
-            (false, None) if kind == TILE_AIR => block,
+            (false, None) if kind == TILE_AIR => {
+                self.placed_thing(x, y).map_or(block, |thing| format!("{thing} (not solid)"))
+            }
             (false, None) => format!("{block} (not solid)"),
         }
+    }
+
+    fn object_of(&mut self, kind: u32, x: i32, y: i32) -> u32 {
+        let dynamic_world = self.dynamic_world();
+        self.objc.send(self.c, dynamic_world, "objectOfType:atPos:", &[kind, x as u32, y as u32])
+    }
+
+    /// The ladder, door, lantern, fire or other thing in a tile of air, named by the item it is where there is one.
+    fn placed_thing(&mut self, x: i32, y: i32) -> Option<String> {
+        let (object, word) = PLACED.iter().find_map(|(kind, word)| {
+            Some(self.object_of(*kind, x, y)).filter(|object| *object != 0).map(|object| (object, *word))
+        })?;
+        let item = self.objc.send(self.c, object, "freeblockCreationItemType", &[]);
+        Some(item).filter(|item| *item != 0).and_then(|item| self.item_name(item)).or(Some(word.to_string()))
+    }
+
+    /// The tree or plant that grows from a tile: its kind, and a tree's height or whether a plant is in flower.
+    fn growing(&mut self, x: i32, y: i32) -> Option<Value> {
+        let (index, object) = (0..GROWING.len()).find_map(|index| {
+            Some(self.object_of(GROWING[index].0, x, y)).filter(|object| *object != 0).map(|object| (index, object))
+        })?;
+        let mut told = json!({ "x": x, "y": y, "kind": GROWING[index].1 });
+        if index < TREES {
+            told["height"] = json!(self.objc.send(self.c, object, "height", &[]));
+        } else {
+            told["flowering"] = json!(self.flag(object, "isFlowering"));
+        }
+        Some(told)
+    }
+
+    fn plants(&mut self, x: i32, y: i32, radius: i32) -> Vec<Value> {
+        let mut found = Vec::new();
+        for ty in (y - radius..=y + radius).rev() {
+            for tx in x - radius..=x + radius {
+                found.extend(self.growing(tx, ty));
+            }
+        }
+        found
     }
 
     fn objects(&mut self, x: i32, y: i32, radius: i32) -> Vec<Value> {
@@ -423,6 +514,7 @@ impl Scene<'_> {
             "rows": rows,
             "legend": legend,
             "objects": self.objects(x, y, radius),
+            "plants": self.plants(x, y, radius),
             "dropped": dropped,
             "creatures": creatures,
         })

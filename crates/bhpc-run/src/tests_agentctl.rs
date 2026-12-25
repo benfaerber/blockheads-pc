@@ -270,6 +270,7 @@ fn a_look_is_reported_as_a_map() {
         "objects": [{ "kind": "Chest", "x": 9, "y": 20 }],
         "dropped": [{ "item": "flint", "count": 2, "x": 11, "y": 19 }],
         "creatures": [{ "kind": "dodo", "x": 11, "y": 21 }],
+        "plants": [{ "kind": "pine tree", "x": 12, "y": 20, "height": 7 }],
     });
     let text = Report(&look).text();
     assert!(text.starts_with("JULIA is at x=10 y=20. Columns run from x=9 to x=11;"), "{text}");
@@ -278,6 +279,7 @@ fn a_look_is_reported_as_a_map() {
     assert!(text.contains("objects: [{\"kind\":\"Chest\""), "{text}");
     assert!(text.contains("dropped: [{\"count\":2,\"item\":\"flint\""), "{text}");
     assert!(text.contains("creatures: [{\"kind\":\"dodo\""), "{text}");
+    assert!(text.contains("plants: [{\"height\":7,\"kind\":\"pine tree\""), "{text}");
     let bare = Report(&json!({ "rows": [] })).text();
     assert!(bare.starts_with("? is at x=0 y=0.") && bare.contains("Legend: \n"), "{bare}");
     assert_eq!(Report(&json!({ "queued": true })).text(), "{\n  \"queued\": true\n}\n");

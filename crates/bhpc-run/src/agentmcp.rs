@@ -43,7 +43,9 @@ const TOOLS: [Tool; 23] = [
         name: "look",
         about: "A map of the tiles around a blockhead, one character per tile, with a legend and coordinates. Under it: \
                 objects (workbenches, chests), dropped (items lying on the ground; walking there picks them up) and \
-                creatures (animals in view, such as dodo or dropbear, each with its health from 1 down to 0).",
+                creatures (animals in view, such as dodo or dropbear, each with its health from 1 down to 0), plants (each tree \
+with its kind and height and each crop with its kind and whether it flowers, at the tile it grows from). The map names \
+what stands in a tile too: a ladder, a door, a window, a lantern, a fire.",
         takes_tile: false,
         extra: &[("radius", "How many tiles to show in each direction (default 8).")],
     },
@@ -86,7 +88,8 @@ feeds or shears instead.",
     },
     Tool {
         name: "use",
-        about: "Use the held item on the blockhead itself, such as eating the held food.",
+        about: "Use the held item on the blockhead itself: eat the held food, or put on the held piece of clothing (it \
+moves to inventory slot 0, the clothing slot).",
         takes_tile: false,
         extra: &[],
     },

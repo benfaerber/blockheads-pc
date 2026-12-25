@@ -275,6 +275,11 @@ Umbrella rules: `../AGENTS.md`.
   at the animal's tile with its `uniqueID` as `interactionObjectID`; the blockhead then follows it, also up a tree.
   `-[NPC healthFraction]` is its health. `dropInventoryItemsAtIndex:subIndex:count:ignoreFreeblocks:` needs the last
   argument set, or the blockhead picks the items up again at once.
+- Ladders, doors, windows, torches, fire, eggs, rails, trees and plants are dynamic objects, not tile data: the tile
+  reads as air. `-[DynamicWorld objectOfType:atPos:]` finds one by its `objectType` number (the tables `PLACED` and
+  `GROWING` in `agent.rs`; read from each class's `objectType` method); trees and plants sit at the tile they grow
+  from. `freeblockCreationItemType` is the item a placed thing gives back. Clothing is put on by
+  `useCurrentItemIfPossible` (the Wear button calls it), which moves it into slot 0's sub items.
 - Time crystals are no inventory item: `[[CrystalManager instance] amount]` is the count on the screen, and
   `-[World craftItem:atWorkbench:withBlockhead:count:]` takes a recipe's crystals from it by itself.
 - What the screen tells a player: `-[World currentTipText]` is the line at the top (`[TipManager instance]`'s

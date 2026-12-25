@@ -17,7 +17,7 @@ pub const USAGE: &str = "usage: bhpc-run agent [--port N] [--blockhead NAME] COM
   remove X Y [--wait [S]] take up what stands on that tile (a chest, a bench, a bed, a fire), as the game's Remove button does
   attack X Y [--wait [S]] go after the animal at or near that tile with the held item and strike it once
   select SLOT [INSIDE]    hold the item of an inventory slot, or of a place inside the basket in that slot
-  use                     use the held item on the blockhead itself (eat the held food)
+  use                     use the held item on the blockhead itself (eat the held food, put on held clothing)
   stop                    drop everything the blockhead was told to do
   sleep                   lie down and sleep where the blockhead stands (it wakes up rested)
   wake                    wake a sleeping blockhead
