@@ -30,6 +30,18 @@ const TILE_SIZE: u32 = 64;
 const IDLE_RESET_FRAMES: u32 = 120;
 const TILE_CONTENTS: usize = 3;
 const TILE_AIR: u8 = 2;
+const TILE_WATER: u8 = 3;
+const TILE_PORTAL_BASE: u8 = 25;
+
+/// The name of a block the game has no item for, so that the map does not show a bare number.
+fn itemless_tile(kind: u8) -> String {
+    match kind {
+        TILE_AIR => "air".to_string(),
+        TILE_WATER => "water".to_string(),
+        TILE_PORTAL_BASE => "portal base".to_string(),
+        _ => format!("tile {kind}"),
+    }
+}
 /// The interactions seen so far: a plain walk, removing a block or what a tile holds, placing the held block.
 const MOVE: u32 = 0;
 const DIG: u32 = 1;
@@ -259,7 +271,7 @@ impl Scene<'_> {
             let _ = scene.c.mem().write_bytes(copy, &plain);
             scene.tile_item(copy, x, y)
         });
-        let block = block.unwrap_or(if kind == TILE_AIR { "air".to_string() } else { format!("tile {kind}") });
+        let block = block.unwrap_or_else(|| itemless_tile(kind));
         match (solid, held) {
             (true, Some(held)) => format!("{block} with {held}"),
             (true, None) => block,

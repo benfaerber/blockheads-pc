@@ -81,7 +81,8 @@ nothing to do there, no such blockhead, no world open).
 
 `look` prints one character per tile, the top row first, each row with its y, and a legend made from the game's own
 item names: what the block is, what it holds (`dirt with flint`) and whether it can be walked through
-(`wood (not solid)` is a tree trunk). x grows to the right, y upward; a blockhead stands in the tile at its x/y.
+(`wood (not solid)` is a tree trunk). Water and the block under the portal have no item, so the runner names them
+itself (`water`, `portal base`); any other block without an item shows as `tile N`. x grows to the right, y upward; a blockhead stands in the tile at its x/y.
 
 For Claude Code: `claude mcp add blockheads -- bhpc-run agent mcp`. The tools are the commands above plus `wait`;
 `go` and `act` take `wait_seconds`. The MCP server connects for each call, so it can be started before the game.
