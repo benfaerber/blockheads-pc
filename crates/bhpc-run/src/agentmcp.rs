@@ -38,7 +38,7 @@ const TOOLS: [Tool; 28] = [
                 it copes with light, temperature and exposure), rain and drowning. making tells what the blockhead is \
                 crafting: the item, how many are left, how far the one in work is (done, 0 to 1) and about how many \
                 seconds remain. popup is the alert the game shows over everything, or null: while one is up nothing \
-                else can be seen or done on the screen, so answer it with do press. jetpack tells the fuel of a worn jet pack.",
+                else can be seen or done on the screen, so answer it with do press. jetpack tells the fuel of a worn jet pack. world_width is how many tiles the world is around: x wraps there.",
         takes_tile: false,
         extra: &[],
     },

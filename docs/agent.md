@@ -110,7 +110,7 @@ how much a flywheel has `stored`, an animal's `name`, whether it is `tame` and i
 door reads `wooden door (closed)` or `(open, not solid)`; shut, its tile holds the block behind it, which is what
 `look` showed before. Blockheads open doors themselves on their way, but only walk through one whose bottom tile is
 level with the floor on both sides. `status` gives
-`making` for the blockhead's own craft, `meditating`, `jetpack` (fuel, `low_on_fuel`, `free_flight`; null without one), and `popup`: the alert the game shows over everything (title,
+`world_width` (the tiles around the world, where x wraps), `making` for the blockhead's own craft, `meditating`, `jetpack` (fuel, `low_on_fuel`, `free_flight`; null without one), and `popup`: the alert the game shows over everything (title,
 message and buttons, or only its `texts` when the game built it from views), null without one.
 
 `do ACTION [WORDS...]` carries the rarer things a player does in panels and popups; `do help` lists what the running

@@ -56,21 +56,25 @@ const TILE_CONTENTS: usize = 3;
 const TILE_BACK_WALL: usize = 1;
 const WALLED_AIR: char = ',';
 const DOOR: u32 = 20;
+const TRADE_PORTAL: u32 = 50;
+const MACRO_TILES: u32 = 32;
 const TILE_FITTING: usize = 0xc;
 const FITTED_DOOR: u8 = 70;
 const FITTED_TRAPDOOR: u8 = 75;
 const TILE_AIR: u8 = 2;
 const TILE_WATER: u8 = 3;
+const TILE_SNOW: u8 = 5;
 const TILE_PORTAL_BASE: u8 = 25;
 const TILE_AMETHYST_PORTAL_BASE: u8 = 33;
 
 /// The name of a block the game has no item for, so that the map does not show a bare number.
-fn itemless_tile(kind: u8) -> String {
+fn itemless_tile(kind: u8) -> Option<&'static str> {
     match kind {
-        TILE_AIR => "air".to_string(),
-        TILE_WATER => "water".to_string(),
-        TILE_PORTAL_BASE | TILE_AMETHYST_PORTAL_BASE => "portal base".to_string(),
-        _ => format!("tile {kind}"),
+        TILE_AIR => Some("air"),
+        TILE_WATER => Some("water"),
+        TILE_SNOW => Some("snow"),
+        TILE_PORTAL_BASE | TILE_AMETHYST_PORTAL_BASE => Some("portal base"),
+        _ => None,
     }
 }
 /// The interactions seen so far: a plain walk, removing a block or what a tile holds, placing the held block.
@@ -426,6 +430,7 @@ impl Scene<'_> {
             "meditating": self.flag(blockhead, "meditating"),
             "popup": self.popup(),
             "jetpack": self.jetpack(blockhead),
+            "world_width": self.objc.send(self.c, self.world, "worldWidthMacro", &[]) * MACRO_TILES,
             "game_paused": self.flag(blockhead, "paused"),
             "holding": self.item_name(held).unwrap_or("nothing".to_string()),
             "selected_slot": self.objc.send(self.c, blockhead, "selectedToolIndex", &[]),
@@ -886,12 +891,20 @@ impl Scene<'_> {
 
     /// The name of a block no item names. The base under a portal changes its block with every upgrade of the portal.
     fn itemless(&mut self, kind: u8, x: i32, y: i32) -> String {
-        let dynamic_world = self.dynamic_world();
-        let above = self.objc.send(self.c, dynamic_world, "workbenchAtPos:", &[x as u32, (y + 1) as u32]);
-        if above != 0 && self.objc.send(self.c, above, "type", &[]) == PORTAL {
-            return "portal base".to_string();
+        if let Some(name) = itemless_tile(kind) {
+            return name.to_string();
         }
-        itemless_tile(kind)
+        let dynamic_world = self.dynamic_world();
+        for at in [y, y + 1] {
+            let bench = self.objc.send(self.c, dynamic_world, "workbenchAtPos:", &[x as u32, at as u32]);
+            if bench != 0 && self.objc.send(self.c, bench, "type", &[]) == PORTAL {
+                return "portal base".to_string();
+            }
+            if self.object_of(TRADE_PORTAL, x, at) != 0 {
+                return "trade portal base".to_string();
+            }
+        }
+        format!("tile {kind}")
     }
 
     /// The block the back wall of a tile is made of, which shows where the tile itself is empty.
@@ -904,7 +917,7 @@ impl Scene<'_> {
             let _ = scene.c.mem().write_bytes(copy, &[wall]);
             scene.tile_item(copy, x, y)
         });
-        Some(named.unwrap_or_else(|| itemless_tile(wall)))
+        Some(named.unwrap_or_else(|| itemless_tile(wall).map_or(format!("tile {wall}"), str::to_string)))
     }
 
     fn object_of(&mut self, kind: u32, x: i32, y: i32) -> u32 {
