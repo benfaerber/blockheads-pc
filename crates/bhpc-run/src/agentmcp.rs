@@ -32,13 +32,18 @@ const TOOLS: [Tool; 20] = [
     },
     Tool {
         name: "status",
-        about: "Where a blockhead is, its health, hunger and energy, whether it is busy, how much light it has, the time of day and the message the game shows about it.",
+        about: "Where a blockhead is, its health, hunger and energy and whether it is busy. Also what a player reads off \
+                the screen: notice (the message at the top, such as why the blockhead is slow), light (0 to 1; below 0.1 \
+                it cannot see and moves and works slowly), daylight (low at night), temperature, environment (how well \
+                it copes with light, temperature and exposure), rain and drowning.",
         takes_tile: false,
         extra: &[],
     },
     Tool {
         name: "look",
-        about: "A map of the tiles around a blockhead, one character per tile, with a legend and coordinates.",
+        about: "A map of the tiles around a blockhead, one character per tile, with a legend and coordinates. Under it: \
+                objects (workbenches, chests), dropped (items lying on the ground; walking there picks them up) and \
+                creatures (animals in view, such as dodo or dropbear).",
         takes_tile: false,
         extra: &[("radius", "How many tiles to show in each direction (default 8).")],
     },

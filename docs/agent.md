@@ -39,10 +39,22 @@ A blockhead gets tired: every dig, chop and placed block costs energy, and one w
 barely moves until it has slept. `sleep` works once the blockhead is tired (it was refused at energy 0.70 and
 accepted at 0.59) and stands on the ground; the blockhead wakes up by itself when rested. Left alone at energy 0 it
 lies down by itself.
-`status` also gives what a player reads off the screen: `notice` is the message the game shows at the top about the
-blockhead the player has selected ("... is moving slowly because he can't see"; null when there is none), `light` is how much light the
-blockhead stands in (0 to 1; in the dark it moves and works slowly) and `time_of_day` is the game's
-`timeOfDayFraction`.
+`status` also gives what a player reads off the screen:
+
+- `notice`: the message the game shows at the top of the screen (a tip, or why the selected blockhead is slow: "...
+  is moving slowly because he can't see"); null when there is none. The game shows such a message only now and then.
+- `light`: how well the blockhead sees where it stands, 0 to 1 (0.01 in an unlit mine, 0.35 outdoors at night, 1 by
+  a lantern). Below 0.1 the game says it can't see, and it moves and works slowly.
+- `daylight`: the game's `timeOfDayFraction` for the place the camera shows; 0.03 to 0.16 were read under a night sky.
+- `temperature` in degrees where the blockhead stands (9 outdoors at night, 18 in a mine) and
+  `environment_temperature`, 1 while that is comfortable.
+- `environment_exposure`: 1 under a roof or underground, 0 was read in the open at night. `environment` is the
+  blockhead's environment bar, which falls slowly while light, temperature or exposure are bad.
+- `rain` (the game's `rainFraction`) and `drowning` (`drownFraction`); both read 0 in the dry.
+
+`look` lists, under the map, `dropped` (the items lying loose in a tile, by name and count) and `creatures` (the
+animals a tap would hit, by kind: `dodo`, `dropbear`, ...), next to `objects`. Animals far from the camera are
+not loaded and do not show.
 `status` also says `game_paused`: in the pause menu nothing that was queued happens until `resume`. While AI control
 is on, the game does not open that menu by itself after a while without touches.
 

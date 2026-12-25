@@ -211,7 +211,13 @@ impl Scene<'_> {
             "energy": self.float(blockhead, "energy"),
             "happiness": self.float(blockhead, "happiness"),
             "light": self.float(blockhead, "environmentLight"),
-            "time_of_day": self.float(self.world, "timeOfDayFraction"),
+            "daylight": self.float(self.world, "timeOfDayFraction"),
+            "environment": self.float(blockhead, "environment"),
+            "environment_temperature": self.float(blockhead, "environmentTemperature"),
+            "environment_exposure": self.float(blockhead, "environmentExposure"),
+            "temperature": self.float(blockhead, "currentTemperature"),
+            "rain": self.float(self.world, "rainFraction"),
+            "drowning": self.float(blockhead, "drownFraction"),
             "notice": notice,
             "being_played": played,
         })
@@ -279,6 +285,48 @@ impl Scene<'_> {
         found
     }
 
+    /// The items lying loose in a tile (a blockhead picks them up by walking there), counted by name.
+    fn dropped(&mut self, x: i32, y: i32) -> Vec<Value> {
+        let dynamic_world = self.dynamic_world();
+        let loose = self.objc.send(self.c, dynamic_world, "freeBlocksAtPos:", &[x as u32, y as u32]);
+        let mut counts: Vec<(String, u32)> = Vec::new();
+        for block in Some(loose).filter(|l| *l != 0).map(|l| self.array(l)).unwrap_or_default() {
+            let item = self.objc.send(self.c, block, "itemType", &[]);
+            let name = self.item_name(item).unwrap_or(format!("item {item}"));
+            match counts.iter_mut().find(|(known, _)| *known == name) {
+                Some((_, count)) => *count += 1,
+                None => counts.push((name, 1)),
+            }
+        }
+        counts.into_iter().map(|(item, count)| json!({ "x": x, "y": y, "item": item, "count": count })).collect()
+    }
+
+    /// The animal a tap in the middle of a tile would hit: the game's own object and its kind ("dodo", "dropbear").
+    fn creature(&mut self, x: i32, y: i32) -> Option<(u32, String)> {
+        let dynamic_world = self.dynamic_world();
+        let tap = [(x as f32 + 0.5).to_bits(), (y as f32 + 0.5).to_bits(), 1, 1];
+        let hit = "checkForHarmableDynamicObjectUnderTap:ignoreLocalBlockheads:ignoreAllBlockheads:";
+        let found = Some(self.objc.send(self.c, dynamic_world, hit, &tap)).filter(|found| *found != 0)?;
+        let class = self.objc.send(self.c, found, "class", &[]);
+        let name = self.game.class_name.and_then(|f| self.c.call(f, &[class]).ok()).map_or(0, |r| r.r0);
+        Some((found, self.objc.string(self.c, name).to_lowercase()))
+    }
+
+    /// What moves or lies about within the radius: dropped items and animals, each animal once.
+    fn loose(&mut self, x: i32, y: i32, radius: i32) -> (Vec<Value>, Vec<Value>) {
+        let (mut dropped, mut creatures, mut seen) = (Vec::new(), Vec::new(), Vec::new());
+        for ty in (y - radius..=y + radius).rev() {
+            for tx in x - radius..=x + radius {
+                dropped.extend(self.dropped(tx, ty));
+                if let Some((animal, kind)) = self.creature(tx, ty).filter(|(animal, _)| !seen.contains(animal)) {
+                    seen.push(animal);
+                    creatures.push(json!({ "x": tx, "y": ty, "kind": kind }));
+                }
+            }
+        }
+        (dropped, creatures)
+    }
+
     fn look(&mut self, blockhead: u32, radius: i32) -> Value {
         let (x, y) = self.pos(blockhead);
         let mut legend = Map::new();
@@ -312,6 +360,7 @@ impl Scene<'_> {
             }
             rows.push(row);
         }
+        let (dropped, creatures) = self.loose(x, y, radius);
         json!({
             "name": self.name(blockhead),
             "x": x,
@@ -321,6 +370,8 @@ impl Scene<'_> {
             "rows": rows,
             "legend": legend,
             "objects": self.objects(x, y, radius),
+            "dropped": dropped,
+            "creatures": creatures,
         })
     }
 
