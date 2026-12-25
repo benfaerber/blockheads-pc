@@ -183,7 +183,10 @@ For Claude Code: `claude mcp add blockheads -- bhpc-run agent mcp`. The tools ar
 
 ## Limits
 
-- Trading and the portal chest are not steered, and items cannot be moved between the slots of one chest. A
-  blockhead does not open the game's menus.
+- Not steered: the trade portal's job listings and its coin tab, the trading post (it deals between players), paint
+  mixing and paintings (the paint panel builds its pigment buttons only while the game draws it), the portal chest,
+  and moving items between the slots of one chest. A blockhead does not open the game's menus.
+- Not tried in a world that has them: elevators (blockheads ride them on their own way), the jet pack's two buttons,
+  naming a pet and the trade portal's upgrade (its price is told).
 - Tested in single-player worlds. On a server the game sends the same requests a tap would, and the server decides.
 - Tile names depend on the game build (1.7.6); other builds show ids.
