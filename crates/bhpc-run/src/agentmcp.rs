@@ -251,6 +251,8 @@ hurry: finish at once for time crystals, as the Complete button does: the blockh
 asleep (it wakes rested; a blockhead that was not on screen is put there first and hurry has to be asked again). \
 jetfuel: put carried fuel into the jet pack it wears. freeflight: the jet pack's free flight button. \
 name: give the tame animal at a tile a name, args [X, Y, NAME]. \
+write: the text of the sign at a tile, or the name of the train station there, args [X, Y, TEXT]; a blockhead that \
+has just put a sign down stays busy at the game's own text prompt until stop. \
 paint: make a painting at an easel of a picture you draw, args [X, Y, ITEM, ROW, ROW, ...]: ITEM is the painting's \
 number in the easel's recipes, each ROW a word of colour letters, top row first, all the same length (w white, k black, \
 r red, o orange, y yellow, g green, b blue, s sky blue, n brown, and more: help lists them); the picture is stretched \

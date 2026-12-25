@@ -123,6 +123,9 @@ the blockhead's craft for time crystals as the Complete button does, or its slee
 panel's own button, so a blockhead that is not on screen is put there first and the order has to be given again);
 `do jetfuel` and `do freeflight` are the jet pack panel's buttons (not tried in a world with a jet pack);
 `do name X Y NAME` names the tame animal at a tile;
+`do write X Y TEXT` writes a sign's text or a train station's name (`look` reads both back as `text`); the game
+asks for a new sign's text at a prompt the agent does not see, which keeps the blockhead that put it down at that
+action until `stop`;
 `do paint X Y ITEM ROWS...` makes a painting at an easel: the game makes one of a photo the player picks, here the
 picture is drawn in the order, each row a word of colour letters (`do help` lists the 26 colours), top row first,
 or all rows in one word with `/` between them; it is stretched over the painting's pixels (32, 64 or 96 a side;

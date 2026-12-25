@@ -23,7 +23,7 @@ const WORLD_DEALLOC: &str = "-[World dealloc]";
 const QUEUE: &str = "queueActionWithGoalPos:goalInteraction:pathType:interactionObjectID:craftableItemObject:\
 craftCountOrExtraData:disableCancelCheck:isAI:";
 /// What `do` knows, each with the words it takes.
-const EXTRAS: [&str; 13] = [
+const EXTRAS: [&str; 14] = [
     "help: this list",
     "popup: the alert the game shows over everything, with its title, message and buttons",
     "press CAPTION: press the button of that alert (or of another panel drawn like it) that shows this caption",
@@ -35,6 +35,9 @@ const EXTRAS: [&str; 13] = [
     "jetfuel: put carried fuel into the jet pack the blockhead wears; status tells jetpack",
     "freeflight: the jet pack's free flight button",
     "name X Y NAME: give the tame animal at that tile a name",
+    "write X Y TEXT: write the text of the sign at that tile, or the name of the train station there. The game \
+     asks for a new sign's text at a prompt these tools do not see, and the blockhead that put it down stays busy \
+     with that: write the text, then stop",
     "paint X Y ITEM ROWS...: make a painting at the easel at that tile, of a picture drawn here. ITEM is the \
      painting's number in the easel's recipes; each row is a word of colour letters, top row first, all the same \
      length, 96 at most (rows may also come in one word with / between them). The picture is stretched over the \
@@ -878,6 +881,21 @@ impl Scene<'_> {
         Ok(self.creature_told(animal, kind, x, y))
     }
 
+    /// What the text prompt of a sign or of a train station does when its text is confirmed.
+    fn write(&mut self, args: &[String]) -> Result<Value, String> {
+        let usage = "write needs X Y and the text";
+        let at = args.first().zip(args.get(1)).and_then(|(x, y)| x.parse::<i32>().ok().zip(y.parse::<i32>().ok()));
+        let (x, y) = at.filter(|_| args.len() > 2).ok_or(usage)?;
+        let object = self.placed(x, y);
+        let setter = self.objc.sel(self.c, "setText:");
+        if self.objc.send(self.c, object, "respondsToSelector:", &[setter]) & 0xff == 0 {
+            return Err(format!("there is no sign or train station at x={x} y={y} (see look)"));
+        }
+        let text = self.objc.new_string(self.c, &args[2..].join(" ").to_uppercase());
+        self.objc.send(self.c, object, "setText:", &[text]);
+        Ok(self.object_told(object, x, y))
+    }
+
     /// The Complete button of the sleep panel (or of the one a blockhead regenerates under): the panel names the
     /// price and takes it, so the blockhead has to be the one on screen.
     fn hurry_rest(&mut self, blockhead: u32, getter: &str) -> Result<Value, String> {
@@ -964,6 +982,7 @@ impl Scene<'_> {
             "jetfuel" => self.jet(blockhead, "fuel"),
             "freeflight" => self.jet(blockhead, "flight"),
             "name" => self.name_pet(args),
+            "write" => self.write(args),
             "paint" => self.paint(blockhead, args),
             "trade" => self.trade(blockhead, args),
             other => Err(format!("unknown action \"{other}\" (do help lists them)")),
@@ -1169,7 +1188,7 @@ impl Scene<'_> {
         let name = self.game.class_name.and_then(|f| self.c.call(f, &[class]).ok()).map_or(0, |r| r.r0);
         let kind = self.objc.string(self.c, name);
         let mut told = json!({ "x": x, "y": y, "kind": kind });
-        if kind == "Sign" {
+        if kind == "Sign" || kind == "TrainStation" {
             let text = self.objc.send(self.c, object, "text", &[]);
             told["text"] = json!(self.objc.string(self.c, text));
         }

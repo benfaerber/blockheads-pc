@@ -335,6 +335,9 @@ Umbrella rules: `../AGENTS.md`.
   then `upgradeToNextLevel`. Presses on top of a deal that has not settled crashed the game ("Error trying to
   subtract items to sell", then a write to 0x1000): `keep_dealing` presses one deal a frame at most, once the coins
   and the items have both changed (1,230 deals in seven minutes then cost about 40 MB and no crash).
+- `-[Sign setText:]` and `-[TrainStation setText:]` are what the text prompt ends in (they redraw and tell the
+  world). The prompt of a new sign (`-[UIManager displaySignUIForSign:]`, a `BlockTextPromptAlertView`) is no
+  alert `popup` sees; the blockhead's placing action waits for it until `stopAllActions`.
 - Paintings: the game's menu scales a picked photo to the painting's pixels (items 212 to 220: 96, 64 or 32 a
   side, the short side of a landscape or portrait three quarters of that) and orders a
   `PaintingCraftableItemObject` (`initWithCraftableItem:imageData:outputImageData:`, both PNG data). The painting
