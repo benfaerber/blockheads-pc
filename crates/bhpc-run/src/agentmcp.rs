@@ -98,7 +98,8 @@ block, open the chest that stands there. The blockhead walks there first.",
     Tool {
         name: "recipes",
         about: "What the workbench at a tile makes (the portal is one too; look lists workbenches under objects): \
-each item with its number in the list, what it needs and whether the blockhead carries enough.",
+each item with its number in the list, what it needs and whether the blockhead carries enough. Time crystals are not \
+carried: a recipe that needs them is paid from the count that status gives as time_crystals.",
         takes_tile: true,
         extra: &[],
     },

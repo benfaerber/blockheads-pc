@@ -229,6 +229,7 @@ impl Scene<'_> {
             "environment_exposure": self.float(blockhead, "environmentExposure"),
             "temperature": self.float(blockhead, "currentTemperature"),
             "rain": self.float(self.world, "rainFraction"),
+            "time_crystals": self.crystals(),
             "drowning": self.float(blockhead, "drownFraction"),
             "notice": notice,
             "being_played": played,
@@ -533,8 +534,18 @@ impl Scene<'_> {
         list
     }
 
+    /// The player's time crystals: the number in the corner of the screen, which no inventory slot holds.
+    fn crystals(&mut self) -> u32 {
+        let class = self.objc.class(self.c, "CrystalManager");
+        let manager = self.objc.send(self.c, class, "instance", &[]);
+        Some(manager).filter(|m| *m != 0).map_or(0, |m| self.objc.send(self.c, m, "amount", &[]))
+    }
+
     fn carried(&mut self, blockhead: u32, item: u32) -> u32 {
-        self.objc.send(self.c, blockhead, "countOfInventoryItemsOfType:includeActions:", &[item, 0])
+        match self.item_name(item).as_deref() {
+            Some("time crystal") => self.crystals(),
+            _ => self.objc.send(self.c, blockhead, "countOfInventoryItemsOfType:includeActions:", &[item, 0]),
+        }
     }
 
     fn made(&mut self, workbench: u32, item: u32) -> String {

@@ -62,7 +62,8 @@ Workbenches: `look` lists them under `objects` (the portal is one). `recipes` nu
 level, with what each item needs, how much of it the blockhead carries and the seconds it takes; `craft` takes that
 number and an optional count. The blockhead walks to the workbench and stands there while it works (`crafting` in
 `status`). A crafted workbench is an item: hold it and `act` on a free tile to put it down. Entries the game sells
-for money, and recipes that cost time crystals, are listed but cannot be made this way.
+for money are listed but cannot be made this way. A recipe that costs time crystals is paid from the player's own
+count (the number in the corner of the screen, `time_crystals` in `status`), which is what the recipe shows as carried.
 
 Baskets: what a blockhead digs up often lands in the basket it carries. `inventory` shows a basket's places under
 `inside`; `select SLOT PLACE` holds one of them, and recipes count what is in baskets.

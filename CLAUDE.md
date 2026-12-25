@@ -268,6 +268,8 @@ Umbrella rules: `../AGENTS.md`.
 - The game opens its pause menu after less than a minute without touches (`World.pauseIdleTimer`); agent commands are
   not touches, so `Agent::frame` calls `resetPauseIdleTimer` every 120 frames. `Blockhead.paused` is true in that menu
   (`game_paused` in `status`); `pauseResumeButtonTapped` leaves it.
+- Time crystals are no inventory item: `[[CrystalManager instance] amount]` is the count on the screen, and
+  `-[World craftItem:atWorkbench:withBlockhead:count:]` takes a recipe's crystals from it by itself.
 - What the screen tells a player: `-[World currentTipText]` is the line at the top (`[TipManager instance]`'s
   `currentTip`; `updateTipForBlockhead:severityLevel:` writes the "moving slowly because ..." messages from the worst
   of `environmentLight`/`environmentTemperature`/`environmentExposure`, light below 0.1 = "can't see").
