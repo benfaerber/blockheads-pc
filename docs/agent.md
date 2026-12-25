@@ -70,7 +70,8 @@ game's list holds unused entries behind them.
 
 With several blockheads the camera, and with it the one being played, moves by itself: an order (`go`, `act`,
 `craft`, ...) brings it to that blockhead unless the one on screen is at work, and after about six seconds it
-leaves a blockhead that sleeps or stands for one that does more. So a caller with two blockheads names the
+leaves a blockhead that sleeps or stands for one that does more (one on the move or at a task ranks above one that
+waits at a workbench for its craft). A camera that `view` turned elsewhere stays there until the next order. So a caller with two blockheads names the
 blockhead in each command.
 
 The game keeps the world loaded only around blockheads and the camera, so a workbench or portal far from every

@@ -1116,15 +1116,19 @@ impl Scene<'_> {
         Ok(self.status(blockhead))
     }
 
-    /// What the camera would rather show: 2 for a blockhead at work, 1 for one standing awake, 0 for a sleeper.
+    /// What the camera would rather show: 3 for a blockhead on the move or at a task, 2 for one that waits at a
+    /// workbench for its craft, 1 for one standing awake, 0 for a sleeper.
     fn worth_watching(&mut self, blockhead: u32) -> u32 {
         if self.flag(blockhead, "asleep") {
             return 0;
         }
+        if self.flag(blockhead, "isCraftingAtAnyWorkbench") {
+            return 2;
+        }
         let at_work = self.objc.send(self.c, blockhead, "actionCount", &[]) != 0
             || self.flag(blockhead, "interacting")
             || self.flag(blockhead, "moving");
-        1 + u32::from(at_work)
+        1 + 2 * u32::from(at_work)
     }
 
     fn played(&mut self) -> u32 {
@@ -1243,10 +1247,11 @@ impl Scene<'_> {
         best.map(|(_, blockhead)| blockhead)
     }
 
-    /// An order moves the camera to its blockhead, unless the one on screen is at work.
+    /// An order moves the camera to its blockhead, unless the one on screen is on the move or at a task; an order
+    /// for the one on screen brings back a camera that `view` turned away.
     fn watch_ordered(&mut self, blockhead: u32) {
         let played = self.played();
-        if played != blockhead && self.worth_watching(played) < 2 {
+        if played == blockhead || self.worth_watching(played) < 3 {
             self.watch(blockhead);
         }
     }
@@ -1378,8 +1383,12 @@ impl Agent {
     }
 
     /// With several blockheads the camera should not rest on a sleeper or a bystander while another works: after
-    /// a few looks that find a better view, that blockhead becomes the one being played.
+    /// a few looks that find a better view, that blockhead becomes the one being played. A camera that `view`
+    /// turned elsewhere is left there.
     fn aim_camera(&self, scene: &mut Scene) {
+        if !scene.flag(scene.world, "followingBlockhead") {
+            return;
+        }
         match scene.better_view() {
             Some(blockhead) if self.elsewhere.fetch_add(1, Ordering::Relaxed) + 1 >= CAMERA_PATIENCE => {
                 self.elsewhere.store(0, Ordering::Relaxed);
