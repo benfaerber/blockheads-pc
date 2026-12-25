@@ -144,7 +144,9 @@ the same: `tool` is `right` or `wrong`, or `hand` for a dig with something that 
 with its bare hand, the hand print over its head), and `status` repeats it under `work` for the action in progress
 (`doing`, `with`, `tool`), where a tool that broke on the way shows as `bare hand`. When the held item is not the
 right one `right_tools` lists the carried items the game would mark green, each with
-its `slot` and, in a basket, its `inside` place, ready for `select`.
+its `slot` and, in a basket, its `inside` place, ready for `select`. A dig does not wait for that: when the
+held item is not a right tool and one is carried, `act` queues the dig with that tool (`dug_with` names it) and
+the blockhead holds what it held before, as a player does who changes tools between two taps.
 
 `attack X Y` is a tap on an animal: the nearest one within 8 tiles of that tile (they move while a caller thinks) is
 followed and struck once with the held item; `look` lists each animal's `health` (1 down to 0), so a caller sees the

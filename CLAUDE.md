@@ -313,6 +313,10 @@ Umbrella rules: `../AGENTS.md`.
   the place for the answer first (`methodForSelector:`, then out, self, selector, action). The `Action` to ask about
   another item comes from `initWithGoalPos:...interactionItem:itemIndex:itemSubIndex:interactionObjectID:...`; its
   64-bit object id sits at an even stack word, so one word of padding goes before it.
+- An action keeps the item held when it was queued (the last object of its stack, `interactionItemIndex`,
+  `interactionItemSubIndex`) and the blockhead takes it up for that action. `dig` therefore holds the right
+  carried tool, queues and holds the old item again. Setting the three on a queued action by hand made the game
+  drop the action when its turn came.
 - A tile's byte 1 is its back wall's block (0 or 2: none); naming it is `itemTypeFromTile...` on a tile that holds
   only that byte. `tileIsTree`/`tileIsTreeTrunk` tell leaves and trunks, whose items are what they drop.
 - A crafting blockhead's bench is `Blockhead.interactionWorkbench`; `-[Workbench currentlyCraftingItemType]`,

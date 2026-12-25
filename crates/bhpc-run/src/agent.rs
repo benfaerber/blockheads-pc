@@ -1621,7 +1621,51 @@ impl Scene<'_> {
             return Ok(json!({ "queued": false, "action": "this chest is open already" }));
         }
         self.leave_chest(blockhead);
+        if interaction == DIG {
+            return self.dig(blockhead, x, y);
+        }
         self.queue(blockhead, x, y, interaction)
+    }
+
+    /// The place held inside the basket of a slot, nothing for a slot without one.
+    fn held_inside(&mut self, blockhead: u32, slot: u32) -> Option<u32> {
+        let stack = self.carried_stack(blockhead, slot, None);
+        let container = self.array(stack).first().copied().unwrap_or(0);
+        let inside = self.objc.send(self.c, container, "subItems", &[]);
+        (inside != 0).then(|| self.objc.send(self.c, container, "selectedSubItemIndex", &[]) & 0xff)
+    }
+
+    /// Holds the item of a slot, or of a place inside the basket of a slot, as a tap on its button does.
+    fn hold(&mut self, blockhead: u32, slot: u32, inside: Option<u32>) -> Result<(), String> {
+        if let Some(place) = inside {
+            self.hold_inside(blockhead, slot, place)?;
+        }
+        self.objc.send(self.c, blockhead, "setSelectedToolIndex:", &[slot]);
+        Ok(())
+    }
+
+    /// A dig keeps the item that is held when it is queued. When that is no tool the game marks green for the tile
+    /// and such a tool is carried, the dig is queued with that tool held and the hands go back to what they held:
+    /// what a player does who changes tools between two taps.
+    fn dig(&mut self, blockhead: u32, x: i32, y: i32) -> Result<Value, String> {
+        let held = self.objc.send(self.c, blockhead, "selectedToolIndex", &[]);
+        let held = (held, self.held_inside(blockhead, held));
+        let place =
+            |tool: &Value| (tool["slot"].as_u64().unwrap_or(0) as u32, tool["inside"].as_u64().map(|p| p as u32));
+        let tools = self.right_tools(blockhead, [x as u32, y as u32, DIG]);
+        let Some(tool) = tools.first().filter(|_| !tools.iter().any(|tool| place(tool) == held)).cloned() else {
+            return self.queue(blockhead, x, y, DIG);
+        };
+        let (slot, inside) = place(&tool);
+        let lay = self.held_inside(blockhead, slot);
+        self.hold(blockhead, slot, inside)?;
+        let queued = self.queue(blockhead, x, y, DIG);
+        self.hold(blockhead, slot, lay)?;
+        self.hold(blockhead, held.0, held.1)?;
+        queued.map(|mut told| {
+            told["dug_with"] = tool;
+            told
+        })
     }
 
     /// Uses the held item on the blockhead itself. The game's answer does not say whether it did, the inventory does.
@@ -2257,10 +2301,7 @@ impl Scene<'_> {
             Command::Remove { x, y, .. } => self.remove(blockhead, *x, *y),
             Command::Attack { x, y, .. } => self.attack(blockhead, *x, *y),
             Command::Select { slot, inside, .. } => {
-                if let Some(place) = inside {
-                    self.hold_inside(blockhead, *slot, *place)?;
-                }
-                self.objc.send(self.c, blockhead, "setSelectedToolIndex:", &[*slot]);
+                self.hold(blockhead, *slot, *inside)?;
                 Ok(self.status(blockhead))
             }
             Command::Use { .. } => self.use_held(blockhead),

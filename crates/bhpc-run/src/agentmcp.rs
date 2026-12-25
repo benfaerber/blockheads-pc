@@ -76,7 +76,9 @@ how much of it is left, from 1 down to 0, where it breaks (of a stack, the most 
 block, open the chest that stands there. The blockhead walks there first. The answer carries the game's green or red \
 highlight: tool is right, wrong, or hand when the blockhead digs with its bare hand because it holds no tool (slow: \
 the hand print over its head), and right_tools lists the carried items the game would mark green for this, with their \
-slot (and inside for a place in a basket).",
+slot (and inside for a place in a basket). A dig takes the right tool by itself when one is carried and another item \
+is held: dug_with names it, and the held item stays the same. So wrong or hand on a dig means no fitting tool is \
+carried.",
         takes_tile: true,
         extra: &[],
     },
