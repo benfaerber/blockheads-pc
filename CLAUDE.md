@@ -283,6 +283,14 @@ Umbrella rules: `../AGENTS.md`.
   `GROWING` in `agent.rs`; read from each class's `objectType` method); trees and plants sit at the tile they grow
   from. `freeblockCreationItemType` is the item a placed thing gives back. Clothing is put on by
   `useCurrentItemIfPossible` (the Wear button calls it), which moves it into slot 0's sub items.
+- A `CraftableItem`'s word 18 is how many of its 8 source slots count; the rest is left over (expert mode's gems).
+  The portal's `blockhead` entry is priced by `-[CraftUI updateBlockheadCraftableItem]`, which writes into the
+  portal's own list (`CraftUI.craftableItems` is that pointer; `price_blockhead` lends it for the call). The warp
+  itself is `-[NewBlockheadUI setWorkbench:blockhead:craftableItemObject:]` (picks name and look) then
+  `craftButton:` on `[uiManager addBlockheadUI]`; the game refuses by itself when the price is not carried and
+  makes the new blockhead the active one. `teleport here` is `-[World teleportToWorkbench:withBlockhead:
+  craftableItemObject:]`; `-[WorldUI setActiveBlockhead:dontFollow:]` switches the played blockhead. A portal's
+  `type` is 1.
 - Fuel: `-[Workbench requiresFuel]`, `fuelCount` (the panel stops at 10), `fuelItems`/`fuelItemCount` (an int
   array). The panel's buttons (`-[AddFuelUI fuelButton:]`) call `addToFuelForItem:` and the blockhead's
   `subtractItemsFromInventoryOfType:count:`; `fuel` does the same. An empty burner leaves the craft waiting

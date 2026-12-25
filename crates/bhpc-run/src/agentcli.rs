@@ -21,7 +21,7 @@ pub const USAGE: &str = "usage: bhpc-run agent [--port N] [--blockhead NAME] COM
   stop                    drop everything the blockhead was told to do
   sleep                   lie down and sleep where the blockhead stands (it wakes up rested)
   wake                    wake a sleeping blockhead
-  follow                  keep the game's camera on the blockhead
+  follow                  keep the game's camera on the blockhead (with --blockhead: play that one from now on)
   resume                  leave the game's pause menu
   close                   close the panels the game has open on the screen
   recipes X Y             what the workbench (or portal) at that tile makes, and what each item needs

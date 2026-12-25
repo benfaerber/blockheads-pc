@@ -103,7 +103,13 @@ moves to inventory slot 0, the clothing slot).",
         extra: &[],
     },
     Tool { name: "wake", about: "Wake a sleeping blockhead.", takes_tile: false, extra: &[] },
-    Tool { name: "follow", about: "Keep the game's camera on the blockhead.", takes_tile: false, extra: &[] },
+    Tool {
+        name: "follow",
+        about: "Keep the game's camera on the blockhead. With a blockhead named, that one becomes the one being \
+played: the one commands without a name go to.",
+        takes_tile: false,
+        extra: &[],
+    },
     Tool {
         name: "resume",
         about: "Leave the game's pause menu. A status with game_paused true means nothing happens until this is sent.",
@@ -128,7 +134,9 @@ burner also tells its fuel: how much is left (crafting stops at 0) and the thing
     Tool {
         name: "craft",
         about: "Make an item at the workbench at a tile. The blockhead walks there, and crafting takes a while: \
-check status and the inventory afterwards.",
+check status and the inventory afterwards. Two entries of a portal are no craft: blockhead warps in a new blockhead \
+with a name and look of the game's choosing (it becomes the one being played; name the blockhead in every call from \
+then on), and teleport here brings the blockhead to that portal at once from wherever it is.",
         takes_tile: true,
         extra: &[
             ("item", "The item's number in the list recipes printed."),

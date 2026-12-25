@@ -32,13 +32,14 @@ const TILE_CONTENTS: usize = 3;
 const TILE_AIR: u8 = 2;
 const TILE_WATER: u8 = 3;
 const TILE_PORTAL_BASE: u8 = 25;
+const TILE_AMETHYST_PORTAL_BASE: u8 = 33;
 
 /// The name of a block the game has no item for, so that the map does not show a bare number.
 fn itemless_tile(kind: u8) -> String {
     match kind {
         TILE_AIR => "air".to_string(),
         TILE_WATER => "water".to_string(),
-        TILE_PORTAL_BASE => "portal base".to_string(),
+        TILE_PORTAL_BASE | TILE_AMETHYST_PORTAL_BASE => "portal base".to_string(),
         _ => format!("tile {kind}"),
     }
 }
@@ -99,6 +100,10 @@ const GROWING: [(u32, &str); 21] = [
     (61, "wheat"),
     (62, "tomato"),
 ];
+/// The workbench type of a portal, whose list has the two entries that are no craft: a new blockhead and a teleport.
+const PORTAL: u32 = 1;
+const NEW_BLOCKHEAD: &str = "blockhead";
+const TELEPORT: &str = "teleport here";
 /// The most fuel the game's fuel panel lets a workbench hold, and how near the blockhead must be to feed it.
 const FUEL_FULL: u32 = 10;
 const FUEL_REACH: i32 = 2;
@@ -120,6 +125,7 @@ struct Game {
     item_name: Option<u32>,
     class_name: Option<u32>,
     craftable_class: Option<u32>,
+    menu_items: Option<u32>,
 }
 
 impl Game {
@@ -136,6 +142,7 @@ impl Game {
             item_name: app_base.map(|base| base + crate::items::NAME_FUNCS[0]),
             class_name: export("NSStringFromClass"),
             craftable_class: export("OBJC_CLASS_$_CraftableItemObject"),
+            menu_items: export("OBJC_IVAR_$_CraftUI.craftableItems"),
         })
     }
 }
@@ -157,7 +164,8 @@ impl Recipe {
     }
 
     fn needs(&self) -> Vec<(u32, u32)> {
-        (0..8).map(|i| (self.0[2 + i], self.0[10 + i])).filter(|(item, count)| *item != 0 && *count != 0).collect()
+        let used = (self.0[18] as usize).min(8);
+        (0..used).map(|i| (self.0[2 + i], self.0[10 + i])).filter(|(item, count)| *item != 0 && *count != 0).collect()
     }
 }
 
@@ -688,6 +696,7 @@ impl Scene<'_> {
     /// What the workbench's menu lists: the items of every level up to its own. Each level's list ends with the
     /// upgrade to the next level, and the menu leaves out the ones the workbench has already had.
     fn recipe_list(&mut self, workbench: u32) -> Vec<Recipe> {
+        self.price_blockhead(workbench);
         let level = self.objc.send(self.c, workbench, "level", &[]).min(Recipe::LEVELS - 1);
         let count = self.objc.send(self.c, workbench, "numberOfCraftableItemsUpToCurrentLevel", &[]).min(Recipe::MOST);
         let levels = self.objc.send(self.c, workbench, "craftableItems", &[]);
@@ -704,6 +713,43 @@ impl Scene<'_> {
         }
         list.truncate(count as usize);
         list
+    }
+
+    /// What a new blockhead costs depends on how many there are: the game's craft menu writes the price into the
+    /// portal's list each time it opens, and this has that menu do the same without showing it.
+    fn price_blockhead(&mut self, workbench: u32) {
+        let Some(slot) = self.game.menu_items else { return };
+        let ui = self.objc.send(self.c, self.world, "uiManager", &[]);
+        let menu = self.objc.send(self.c, ui, "craftUI", &[]);
+        if menu == 0 || self.objc.send(self.c, workbench, "type", &[]) != PORTAL {
+            return;
+        }
+        let at = self.ivar(menu, slot);
+        let kept = self.word(at);
+        let list = self.objc.send(self.c, workbench, "craftableItems", &[]);
+        let _ = self.c.mem().write_bytes(at, &list.to_le_bytes());
+        self.objc.send(self.c, menu, "updateBlockheadCraftableItem", &[]);
+        let _ = self.c.mem().write_bytes(at, &kept.to_le_bytes());
+    }
+
+    /// The game's own panel for a new blockhead picks a name and a look at random and warps it in.
+    fn warp_in(&mut self, blockhead: u32, workbench: u32, object: u32) -> Result<Value, String> {
+        let before = self.blockheads();
+        let ui = self.objc.send(self.c, self.world, "uiManager", &[]);
+        let panel = self.objc.send(self.c, ui, "addBlockheadUI", &[]);
+        if panel == 0 {
+            return Err("the game has no panel for a new blockhead".to_string());
+        }
+        self.objc.send(self.c, panel, "setWorkbench:blockhead:craftableItemObject:", &[workbench, blockhead, object]);
+        self.objc.send(self.c, panel, "craftButton:", &[0]);
+        let all = self.blockheads();
+        let new: Vec<String> = all.iter().filter(|b| !before.contains(b)).map(|b| self.name(*b)).collect();
+        let names: Vec<String> = all.iter().map(|b| self.name(*b)).collect();
+        Ok(json!({
+            "warped_in": new,
+            "blockheads": names,
+            "note": "name the blockhead a command is for (blockhead: NAME); without a name it goes to the one being played",
+        }))
     }
 
     fn is_upgrade(&mut self, recipe: &Recipe) -> bool {
@@ -843,10 +889,21 @@ impl Scene<'_> {
         self.leave_chest(blockhead);
         let object = self.objc.send(self.c, class, "alloc", &[]);
         let object = self.objc.send(self.c, object, "initWithCraftableItem:", &recipe.0);
-        let args = [object, workbench, blockhead, count];
-        self.objc.send(self.c, self.world, "craftItem:atWorkbench:withBlockhead:count:", &args);
+        let done = match told["makes"].as_str() {
+            Some(NEW_BLOCKHEAD) => self.warp_in(blockhead, workbench, object),
+            Some(TELEPORT) => {
+                let args = [workbench, blockhead, object];
+                self.objc.send(self.c, self.world, "teleportToWorkbench:withBlockhead:craftableItemObject:", &args);
+                Ok(json!({ "teleported_to": [x, y], "status": self.status(blockhead) }))
+            }
+            _ => {
+                let args = [object, workbench, blockhead, count];
+                self.objc.send(self.c, self.world, "craftItem:atWorkbench:withBlockhead:count:", &args);
+                Ok(json!({ "crafting": told["makes"], "times": count, "status": self.status(blockhead) }))
+            }
+        };
         self.objc.send(self.c, object, "release", &[]);
-        Ok(json!({ "crafting": told["makes"], "times": count, "status": self.status(blockhead) }))
+        done
     }
 
     fn is_chest(&mut self, object: u32) -> bool {
@@ -1064,6 +1121,9 @@ impl Scene<'_> {
                 Ok(self.status(blockhead))
             }
             Command::Follow { .. } => {
+                let ui = self.objc.send(self.c, self.world, "uiManager", &[]);
+                let world_ui = self.objc.send(self.c, ui, "worldUI", &[]);
+                self.objc.send(self.c, world_ui, "setActiveBlockhead:dontFollow:", &[blockhead, 0]);
                 self.objc.send(self.c, self.world, "setFollowingBlockhead:", &[1]);
                 Ok(self.status(blockhead))
             }

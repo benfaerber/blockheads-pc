@@ -60,6 +60,14 @@ names a tree's tiles by what they give ("wood", "stick", the fruit). A tile of a
 window, a torch or lantern, a fire, an egg, a rail or another placed thing is named by it ("ladder (not solid)").
 `use` with a piece of clothing held puts it on (it moves to inventory slot 0).
 
+Two entries of a portal's list are no craft. `blockhead` warps in another blockhead through the game's own panel,
+with a name and look picked at random; its price changes with the number of blockheads (50 time crystals and 5 of a
+food that grows nearby for the second), which `recipes` reads the way the game's menu does. The new one becomes the
+one being played, so name the blockhead in each command from then on (`--blockhead NAME`, MCP `blockhead`);
+`follow` with a name makes that one the one being played. `teleport here` brings the blockhead to that portal at
+once from wherever it stands, for the crystals the list names. A recipe names only the things it really takes: the
+game's list holds unused entries behind them.
+
 A furnace, kiln, campfire or other burner uses up fuel while it crafts; at 0 the craft stops and the game says
 "... IS OUT OF FUEL". `recipes` tells such a workbench's `fuel`: `left`, `most` (10) and `burns`, the things it
 takes with a number each and how many the blockhead carries. `fuel X Y ITEM [COUNT]` puts them in, as the buttons of
