@@ -313,6 +313,16 @@ Umbrella rules: `../AGENTS.md`.
   the place for the answer first (`methodForSelector:`, then out, self, selector, action). The `Action` to ask about
   another item comes from `initWithGoalPos:...interactionItem:itemIndex:itemSubIndex:interactionObjectID:...`; its
   64-bit object id sits at an even stack word, so one word of padding goes before it.
+- A tile's byte 1 is its back wall's block (0 or 2: none); naming it is `itemTypeFromTile...` on a tile that holds
+  only that byte. `tileIsTree`/`tileIsTreeTrunk` tell leaves and trunks, whose items are what they drop.
+- A crafting blockhead's bench is `Blockhead.interactionWorkbench`; `-[Workbench currentlyCraftingItemType]`,
+  `fractionComplete`, `totalItemsLeftToCraft` are its progress bar and `craftingItemObject`'s `craftableItem` (a
+  struct return) the recipe. The Complete button is `[workbench hurryCompletion:cost]` with the cost of
+  `hurryCostForCraftTimeRemaining:totalCraftTime:` (the Blockhead methods of those names are for trade missions).
+- Popups are Java views: a `UIAlertView` is `Vm::dialog_alert`, the tutorial kind is built from plain views
+  (`Vm::shown_texts`). `Vm::control_screen_pos` + `ui_touch` (begin, end) press a button from the frame hook.
+  `-[Blockhead moveInventoryItemsFromIndex:fromSubIndex:toIndex:toSubIndex:count:]` is the inventory drag (sub
+  index -1 outside a basket; its answer is no count), `meditateIfPossible` the Meditate button.
 - Time crystals are no inventory item: `[[CrystalManager instance] amount]` is the count on the screen, and
   `-[World craftItem:atWorkbench:withBlockhead:count:]` takes a recipe's crystals from it by itself.
 - What the screen tells a player: `-[World currentTipText]` is the line at the top (`[TipManager instance]`'s

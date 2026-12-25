@@ -1243,12 +1243,12 @@ fn boot(
             retry = None;
         }
         let glue = mod_glue.clone().map(|g| (g, Mutex::new(Instant::now())));
-        let agent = agent.clone();
+        let agent = agent.clone().map(|agent| (agent, vm.clone()));
         gles.set_frame_hook(Arc::new(move |c| {
             bhpc_cpu::hostspot::note("input queue");
             q.drain(c);
-            if let Some(a) = &agent {
-                a.frame(c);
+            if let Some((agent, vm)) = &agent {
+                agent.frame(c, vm);
             }
             if let Some((g, last)) = &glue {
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);

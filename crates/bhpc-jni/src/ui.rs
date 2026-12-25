@@ -553,6 +553,13 @@ impl Vm {
         found
     }
 
+    /// What the shown views say, in creation order: the words and captions of a popup built from views.
+    pub fn shown_texts(&self) -> Vec<String> {
+        let shown = self.shown_with_text("");
+        let st = self.st();
+        shown.iter().filter_map(|view| st.ui.views.get(view)).map(|info| info.text.clone()).collect()
+    }
+
     /// True if a shown view displays text containing `needle` (ignoring case).
     pub fn has_text(&self, needle: &str) -> bool {
         self.dialog_has_text(needle) || !self.shown_with_text(needle).is_empty()

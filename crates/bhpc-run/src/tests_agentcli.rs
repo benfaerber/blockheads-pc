@@ -31,6 +31,7 @@ fn bad_command_lines_print_the_usage() {
         (&["take", "2", "3", "4"], "unexpected \"4\""),
         (&["look", "around"], "unexpected \"around\""),
         (&["fly"], "unknown command \"fly\""),
+        (&["do"], "do needs an action"),
     ] {
         let (code, out, err) = run(args, "");
         assert_eq!((code, out.as_str()), (2, ""), "{args:?}");
@@ -69,6 +70,8 @@ fn commands_reach_the_game() {
     assert!(code == 2 && err.contains("needs a direction"), "{err}");
     let (code, out, _) = run(&["--port", &port, "view", "7", "-8"], "");
     assert!(code == 0 && out.contains("\"viewing\""), "{out}");
+    let (code, out, _) = run(&["--port", &port, "do", "press", "NOT", "NOW"], "");
+    assert!(code == 0 && out.contains("\"did\": \"press\"") && out.contains("\"NOW\""), "{out}");
     let (code, out, _) = run(&["--port", &port, "chest"], "");
     assert!(code == 0 && out.contains("\"at\": \"None\""), "{out}");
     let (code, out, _) = run(&["--port", &port, "chest", "7", "-8"], "");

@@ -61,6 +61,7 @@ fn the_handshake_lists_the_tools() {
         "put",
         "take",
         "drop",
+        "do",
         "wait",
     ];
     assert_eq!(names, expected);
@@ -80,6 +81,9 @@ fn the_handshake_lists_the_tools() {
     assert_eq!(schema("put")["properties"]["inside"]["type"], "integer");
     assert_eq!(schema("take")["required"], json!(["slot"]));
     assert_eq!(schema("take")["properties"]["count"]["type"], "integer");
+    assert_eq!(schema("do")["required"], json!(["action"]));
+    assert_eq!(schema("do")["properties"]["action"]["type"], "string");
+    assert_eq!(schema("do")["properties"]["args"]["items"]["type"], "string");
     assert_eq!(schema("look")["required"], json!([]));
     assert_eq!(schema("look")["properties"]["radius"]["type"], "integer");
     assert_eq!(schema("stop")["properties"].as_object().unwrap().len(), 1);

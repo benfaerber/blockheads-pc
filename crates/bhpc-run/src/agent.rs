@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use bhpc_cpu::Cpu;
+use bhpc_jni::{TouchPhase, Vm};
 use serde_json::{json, Map, Value};
 
 use crate::agentctl::{Command, Lean, Server};
@@ -20,6 +21,16 @@ const WORLD_UPDATE: &str = "-[World update:accurateDT:pinchScale:dragInProgress:
 const WORLD_DEALLOC: &str = "-[World dealloc]";
 const QUEUE: &str = "queueActionWithGoalPos:goalInteraction:pathType:interactionObjectID:craftableItemObject:\
 craftCountOrExtraData:disableCancelCheck:isAI:";
+/// What `do` knows, each with the words it takes.
+const EXTRAS: [&str; 6] = [
+    "help: this list",
+    "popup: the alert the game shows over everything, with its title, message and buttons",
+    "press CAPTION: press the button of that alert (or of another panel drawn like it) that shows this caption",
+    "meditate: sit down and meditate; status tells meditating",
+    "hurry: finish the blockhead's craft at once for time crystals, as the Complete button of the progress panel does",
+    "move FROM TO [COUNT]: move carried items to another slot; FROM and TO are a slot number, or SLOT.PLACE for a \
+     place inside the basket in that slot (move 6 3.1 puts slot 6 into place 1 of the basket in slot 3)",
+];
 const GOOD_OR_BAD: &str = "goodOrBadInteractionForAction:";
 const NEW_ACTION: &str = "initWithGoalPos:goalInteraction:pathType:interactionItem:itemIndex:itemSubIndex:\
 interactionObjectID:craftableItemObject:craftCountOrExtraData:isAI:inventoryChange:";
@@ -32,6 +43,9 @@ const LEGEND: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012345
 const TILE_SIZE: u32 = 64;
 const IDLE_RESET_FRAMES: u32 = 120;
 const TILE_CONTENTS: usize = 3;
+/// The byte of a tile that says which block its back wall is made of (0 or air: none).
+const TILE_BACK_WALL: usize = 1;
+const WALLED_AIR: char = ',';
 const TILE_AIR: u8 = 2;
 const TILE_WATER: u8 = 3;
 const TILE_PORTAL_BASE: u8 = 25;
@@ -133,9 +147,12 @@ struct Game {
     is_net: u32,
     unique_id: u32,
     tile_is_solid: u32,
+    tile_is_tree: Option<u32>,
+    tile_is_trunk: Option<u32>,
     item_name: Option<u32>,
     class_name: Option<u32>,
     craftable_class: Option<u32>,
+    interaction_workbench: Option<u32>,
     menu_items: Option<u32>,
     tilt: Option<[u32; 2]>,
 }
@@ -151,9 +168,12 @@ impl Game {
             is_net: need("OBJC_IVAR_$_DynamicObject.isNet")?,
             unique_id: need("OBJC_IVAR_$_DynamicObject.uniqueID")?,
             tile_is_solid: need("_Z11tileIsSolidP4Tile")?,
+            tile_is_tree: export("_Z10tileIsTreeP4Tile"),
+            tile_is_trunk: export("_Z15tileIsTreeTrunkP4Tile"),
             item_name: app_base.map(|base| base + crate::items::NAME_FUNCS[0]),
             class_name: export("NSStringFromClass"),
             craftable_class: export("OBJC_CLASS_$_CraftableItemObject"),
+            interaction_workbench: export("OBJC_IVAR_$_Blockhead.interactionWorkbench"),
             menu_items: export("OBJC_IVAR_$_CraftUI.craftableItems"),
             tilt: export("OBJC_IVAR_$_World.moveLeftRightFraction")
                 .zip(export("OBJC_IVAR_$_World.moveUpDownFraction"))
@@ -184,6 +204,29 @@ impl Recipe {
     }
 }
 
+/// What a workbench is making, as its progress bar shows it: the item, how many are still to come (the one in work
+/// included), how far that one is and the seconds the recipe gives for one.
+struct Making {
+    item: String,
+    left: u32,
+    done: f64,
+    each: Option<u32>,
+}
+
+impl Making {
+    fn seconds_in_all(&self) -> Option<u32> {
+        self.each.map(|each| each * self.left.max(1))
+    }
+
+    fn seconds_left(&self) -> Option<u32> {
+        self.each.map(|each| ((f64::from(self.left.max(1)) - self.done) * f64::from(each)).max(0.0).round() as u32)
+    }
+
+    fn told(&self) -> Value {
+        json!({ "item": self.item, "left": self.left, "done": self.done, "seconds_left": self.seconds_left() })
+    }
+}
+
 /// How far the device is leaned for a riding blockhead, and until when.
 #[derive(Clone, Copy)]
 struct Tilt {
@@ -199,6 +242,7 @@ struct Scene<'a> {
     c: &'a mut Cpu,
     world: u32,
     tilt: &'a Mutex<Option<Tilt>>,
+    vm: &'a Vm,
 }
 
 impl Scene<'_> {
@@ -294,6 +338,8 @@ impl Scene<'_> {
         let at_chest = self.using_chest(blockhead).is_some();
         let played = self.objc.send(self.c, dynamic_world, "activeBlockhead", &[]) == blockhead;
         let notice = Some(played).filter(|played| *played).and_then(|_| self.notice());
+        let bench = self.bench_of(blockhead);
+        let making = self.making(bench).map(|making| making.told());
         json!({
             "name": self.name(blockhead),
             "x": x,
@@ -303,6 +349,9 @@ impl Scene<'_> {
             "queued_actions": actions,
             "asleep": self.flag(blockhead, "asleep"),
             "crafting": self.flag(blockhead, "isCraftingAtAnyWorkbench"),
+            "making": making,
+            "meditating": self.flag(blockhead, "meditating"),
+            "popup": self.popup(),
             "game_paused": self.flag(blockhead, "paused"),
             "holding": self.item_name(held).unwrap_or("nothing".to_string()),
             "selected_slot": self.objc.send(self.c, blockhead, "selectedToolIndex", &[]),
@@ -322,6 +371,144 @@ impl Scene<'_> {
             "notice": notice,
             "being_played": played,
             "riding": self.riding(blockhead),
+        })
+    }
+
+    /// The alert the game shows over everything: a player must answer it before anything else is seen or done.
+    /// The game draws some as dialogs and builds others from views; of those only the words are known, the button
+    /// captions among them.
+    fn popup(&self) -> Option<Value> {
+        if let Some(alert) = self.vm.dialog_alert() {
+            let buttons: Vec<&String> = alert.cancel.iter().chain(&alert.buttons).map(|button| &button.0).collect();
+            return Some(json!({ "title": alert.title, "message": alert.message, "buttons": buttons }));
+        }
+        Some(self.vm.shown_texts()).filter(|texts| !texts.is_empty()).map(|texts| json!({ "texts": texts }))
+    }
+
+    /// Presses the button that shows a caption, as a click in its middle does.
+    fn press(&mut self, caption: &str) -> Result<Value, String> {
+        let shown = self.vm.control_screen_pos(caption);
+        let (x, y) = shown.ok_or(format!("no button on the screen shows \"{caption}\" (do popup lists them)"))?;
+        for phase in [TouchPhase::Begin, TouchPhase::End] {
+            self.vm
+                .ui_touch(self.c, phase, x, y)
+                .map_err(|_| format!("the game refused the press on \"{caption}\""))?;
+        }
+        Ok(json!({ "pressed": caption }))
+    }
+
+    fn meditate(&mut self, blockhead: u32) -> Result<Value, String> {
+        if !self.flag(blockhead, "canMeditate") {
+            return Err("the blockhead cannot meditate right now: it must be awake, idle and on its feet".to_string());
+        }
+        self.objc.send(self.c, blockhead, "meditateIfPossible", &[]);
+        Ok(json!({ "meditating": self.flag(blockhead, "meditating") }))
+    }
+
+    /// What the Complete button of the craft's progress panel does: the workbench names the price in time crystals
+    /// for the time that is left, then works through the rest in a moment.
+    fn hurry(&mut self, blockhead: u32) -> Result<Value, String> {
+        let bench = self.bench_of(blockhead);
+        let making = self.making(bench).ok_or("the blockhead is not crafting: there is nothing to hurry")?;
+        let times = making.seconds_left().zip(making.seconds_in_all());
+        let (left, all) = times.ok_or("the game does not tell how long this craft takes")?;
+        let cost = self.objc.send(self.c, bench, "hurryCostForCraftTimeRemaining:totalCraftTime:", &[left, all]);
+        if cost > self.crystals() {
+            return Err(format!("hurrying this costs {cost} time crystals, more than there are"));
+        }
+        self.objc.send(self.c, bench, "hurryCompletion:", &[cost]);
+        Ok(json!({ "hurrying": making.item, "time_crystals": cost }))
+    }
+
+    /// A slot of the inventory as the game's moves name it: the slot and the place in its basket, -1 outside one.
+    fn slot_place(word: Option<&String>) -> Option<(u32, u32)> {
+        let (slot, place) = word?.split_once('.').map_or((word?.as_str(), None), |(slot, place)| (slot, Some(place)));
+        let place = match place {
+            Some(place) => place.parse().ok()?,
+            None => NO_SLOT,
+        };
+        Some((slot.parse().ok()?, place))
+    }
+
+    fn carried_at(&mut self, blockhead: u32, at: (u32, u32)) -> u32 {
+        let slots = self.objc.send(self.c, blockhead, "inventoryItems", &[]);
+        let mut stack = self.array(slots).get(at.0 as usize).copied().unwrap_or(0);
+        if at.1 != NO_SLOT {
+            let container = self.array(stack).first().copied().unwrap_or(0);
+            let inside = self.objc.send(self.c, container, "subItems", &[]);
+            stack = self.array(inside).get(at.1 as usize).copied().unwrap_or(0);
+        }
+        self.array(stack).len() as u32
+    }
+
+    /// What a drag from one inventory button to another does.
+    fn move_items(&mut self, blockhead: u32, args: &[String]) -> Result<Value, String> {
+        let usage = "move needs FROM and TO: a slot number, or SLOT.PLACE for a place inside the basket in that slot";
+        let (from, to) = Self::slot_place(args.first()).zip(Self::slot_place(args.get(1))).ok_or(usage)?;
+        let carried = self.carried_at(blockhead, from);
+        if carried == 0 {
+            return Err(format!("there is nothing at {} to move (see inventory)", args[0]));
+        }
+        let count = args.get(2).and_then(|word| word.parse::<u32>().ok()).unwrap_or(carried).clamp(1, carried);
+        let moving = "moveInventoryItemsFromIndex:fromSubIndex:toIndex:toSubIndex:count:";
+        self.objc.send(self.c, blockhead, moving, &[from.0, from.1, to.0, to.1, count]);
+        let moved = carried.saturating_sub(self.carried_at(blockhead, from));
+        if moved == 0 {
+            return Err(format!("the game moved nothing: {} holds another kind of item, or is full", args[1]));
+        }
+        Ok(json!({ "moved": moved, "inventory": self.inventory(blockhead) }))
+    }
+
+    /// The rarer things a player does in panels and popups, by name.
+    fn extra(&mut self, blockhead: u32, action: &str, args: &[String]) -> Result<Value, String> {
+        match action {
+            "help" => Ok(json!({ "actions": EXTRAS })),
+            "popup" => Ok(json!({ "popup": self.popup() })),
+            "press" => self.press(&args.join(" ")),
+            "meditate" => self.meditate(blockhead),
+            "hurry" => self.hurry(blockhead),
+            "move" => self.move_items(blockhead, args),
+            other => Err(format!("unknown action \"{other}\" (do help lists them)")),
+        }
+    }
+
+    /// A method that returns a struct: its code is called with the place for the answer first.
+    fn send_struct(&mut self, object: u32, selector: &str, args: &[u32], words: u32) -> Vec<u32> {
+        let sel = self.objc.sel(self.c, selector);
+        let code = self.objc.send(self.c, object, "methodForSelector:", &[sel]);
+        if code == 0 {
+            return Vec::new();
+        }
+        self.with_scratch(words * 4, |scene, out| {
+            let mut all = vec![out, object, sel];
+            all.extend_from_slice(args);
+            let _ = scene.c.call(code, &all);
+            (0..words).map(|i| scene.word(out + 4 * i)).collect()
+        })
+    }
+
+    fn making(&mut self, workbench: u32) -> Option<Making> {
+        let item = Some(self.objc.send(self.c, workbench, "currentlyCraftingItemType", &[])).filter(|i| *i != 0)?;
+        let crafted = self.objc.send(self.c, workbench, "craftingItemObject", &[]);
+        let recipe = self.send_struct(crafted, "craftableItem", &[], Recipe::WORDS);
+        Some(Making {
+            item: self.item_name(item).unwrap_or(format!("item {item}")),
+            left: self.objc.send(self.c, workbench, "totalItemsLeftToCraft", &[]),
+            done: self.float(workbench, "fractionComplete"),
+            each: Some(recipe)
+                .filter(|words| words.len() == Recipe::WORDS as usize)
+                .map(|words| Recipe(words).seconds()),
+        })
+    }
+
+    /// The workbench a blockhead is crafting at, 0 without one.
+    fn bench_of(&mut self, blockhead: u32) -> u32 {
+        if !self.flag(blockhead, "isCraftingAtAnyWorkbench") {
+            return 0;
+        }
+        self.game.interaction_workbench.map_or(0, |export| {
+            let at = self.ivar(blockhead, export);
+            self.word(at)
         })
     }
 
@@ -356,7 +543,20 @@ impl Scene<'_> {
             let _ = scene.c.mem().write_bytes(copy, &plain);
             scene.tile_item(copy, x, y)
         });
-        let block = block.unwrap_or_else(|| itemless_tile(kind));
+        let block = block.unwrap_or_else(|| self.itemless(kind, x, y));
+        let is = |scene: &mut Self, test: Option<u32>| {
+            test.is_some_and(|test| scene.c.call(test, &[tile]).is_ok_and(|r| r.r0 & 0xff != 0))
+        };
+        let part = match (is(self, self.game.tile_is_trunk), is(self, self.game.tile_is_tree)) {
+            (true, _) => Some("tree trunk"),
+            (false, true) => Some("leaves"),
+            (false, false) => None,
+        };
+        let named = self.named(solid, held, block, kind, x, y);
+        part.map_or(named.clone(), |part| format!("{part}, gives {named}"))
+    }
+
+    fn named(&mut self, solid: bool, held: Option<String>, block: String, kind: u8, x: i32, y: i32) -> String {
         match (solid, held) {
             (true, Some(held)) => format!("{block} with {held}"),
             (true, None) => block,
@@ -366,6 +566,29 @@ impl Scene<'_> {
             }
             (false, None) => format!("{block} (not solid)"),
         }
+    }
+
+    /// The name of a block no item names. The base under a portal changes its block with every upgrade of the portal.
+    fn itemless(&mut self, kind: u8, x: i32, y: i32) -> String {
+        let dynamic_world = self.dynamic_world();
+        let above = self.objc.send(self.c, dynamic_world, "workbenchAtPos:", &[x as u32, (y + 1) as u32]);
+        if above != 0 && self.objc.send(self.c, above, "type", &[]) == PORTAL {
+            return "portal base".to_string();
+        }
+        itemless_tile(kind)
+    }
+
+    /// The block the back wall of a tile is made of, which shows where the tile itself is empty.
+    fn back_wall(&mut self, tile: u32, x: i32, y: i32) -> Option<String> {
+        let wall = self.c.mem().read_bytes(tile, TILE_SIZE).unwrap_or_default().get(TILE_BACK_WALL).copied()?;
+        if wall == 0 || wall == TILE_AIR {
+            return None;
+        }
+        let named = self.with_scratch(TILE_SIZE, |scene, copy| {
+            let _ = scene.c.mem().write_bytes(copy, &[wall]);
+            scene.tile_item(copy, x, y)
+        });
+        Some(named.unwrap_or_else(|| itemless_tile(wall)))
     }
 
     fn object_of(&mut self, kind: u32, x: i32, y: i32) -> u32 {
@@ -409,6 +632,29 @@ impl Scene<'_> {
         found
     }
 
+    /// What stands in a tile, with what its looks tell a player: a sign's text, what a bench is making and how far
+    /// it is, the power a machine gets and how full a flywheel is.
+    fn object_told(&mut self, object: u32, x: i32, y: i32) -> Value {
+        let class = self.objc.send(self.c, object, "class", &[]);
+        let name = self.game.class_name.and_then(|f| self.c.call(f, &[class]).ok()).map_or(0, |r| r.r0);
+        let kind = self.objc.string(self.c, name);
+        let mut told = json!({ "x": x, "y": y, "kind": kind });
+        if kind == "Sign" {
+            let text = self.objc.send(self.c, object, "text", &[]);
+            told["text"] = json!(self.objc.string(self.c, text));
+        }
+        if kind == "Workbench" {
+            if let Some(making) = self.making(object) {
+                told["making"] = making.told();
+            }
+            if self.flag(object, "usesStoresConductsOrProducesElectricity") {
+                told["electricity"] = json!(self.objc.send(self.c, object, "availableElectricity", &[]) & 0xffff);
+                told["stored"] = json!(self.float(object, "energyFraction"));
+            }
+        }
+        told
+    }
+
     fn objects(&mut self, x: i32, y: i32, radius: i32) -> Vec<Value> {
         let dynamic_world = self.dynamic_world();
         let mut found = Vec::new();
@@ -416,9 +662,7 @@ impl Scene<'_> {
             for tx in x - radius..=x + radius {
                 let object = self.objc.send(self.c, dynamic_world, "interactionObjectAtPos:", &[tx as u32, ty as u32]);
                 if object != 0 {
-                    let class = self.objc.send(self.c, object, "class", &[]);
-                    let name = self.game.class_name.and_then(|f| self.c.call(f, &[class]).ok()).map_or(0, |r| r.r0);
-                    found.push(json!({ "x": tx, "y": ty, "kind": self.objc.string(self.c, name) }));
+                    found.push(self.object_told(object, tx, ty));
                 }
             }
         }
@@ -494,6 +738,20 @@ impl Scene<'_> {
         }))
     }
 
+    /// An animal as a player sees it: its kind, health and, for the game's animals, the name over its head, whether
+    /// it is tame and how well fed it is.
+    fn creature_told(&mut self, animal: u32, kind: String, x: i32, y: i32) -> Value {
+        let mut told = json!({ "x": x, "y": y, "kind": kind, "health": self.float(animal, "healthFraction") });
+        let npc = self.objc.class(self.c, "NPC");
+        if self.objc.send(self.c, animal, "isKindOfClass:", &[npc]) & 0xff != 0 {
+            let name = self.objc.send(self.c, animal, "name", &[]);
+            told["name"] = json!(Some(self.objc.string(self.c, name)).filter(|name| !name.is_empty()));
+            told["tame"] = json!(self.flag(animal, "tamed"));
+            told["fullness"] = json!(self.float(animal, "fullnessFraction"));
+        }
+        told
+    }
+
     /// What moves or lies about within the radius: dropped items and animals, each animal once.
     fn loose(&mut self, x: i32, y: i32, radius: i32) -> (Vec<Value>, Vec<Value>) {
         let (mut dropped, mut creatures, mut seen) = (Vec::new(), Vec::new(), Vec::new());
@@ -502,8 +760,7 @@ impl Scene<'_> {
                 dropped.extend(self.dropped(tx, ty));
                 if let Some((animal, kind)) = self.creature(tx, ty).filter(|(animal, _)| !seen.contains(animal)) {
                     seen.push(animal);
-                    let health = self.float(animal, "healthFraction");
-                    creatures.push(json!({ "x": tx, "y": ty, "kind": kind, "health": health }));
+                    creatures.push(self.creature_told(animal, kind, tx, ty));
                 }
             }
         }
@@ -515,13 +772,16 @@ impl Scene<'_> {
         let mut legend = Map::new();
         let mut kinds: Vec<String> = Vec::new();
         let mut rows = Vec::new();
+        let mut walls: Vec<String> = Vec::new();
         for ty in (y - radius..=y + radius).rev() {
             let mut row = String::new();
             for tx in x - radius..=x + radius {
                 let tile = self.tile(tx, ty);
                 let what = if tile == 0 { "not loaded".to_string() } else { self.describe(tile, tx, ty) };
+                let wall = (what == "air").then_some(tile).and_then(|tile| self.back_wall(tile, tx, ty));
                 let mark = match what.as_str() {
                     _ if (tx, ty) == (x, y) => '@',
+                    "air" if wall.is_some() => WALLED_AIR,
                     "air" => '.',
                     "not loaded" => '?',
                     _ => {
@@ -533,8 +793,12 @@ impl Scene<'_> {
                         LEGEND.chars().nth(index).unwrap_or('#')
                     }
                 };
+                if let Some(wall) = wall.filter(|wall| !walls.contains(wall)) {
+                    walls.push(wall);
+                }
                 let meaning = match mark {
                     '@' => format!("{} (standing in: {what})", self.name(blockhead)),
+                    WALLED_AIR => format!("air in front of a back wall ({})", walls.join(", ")),
                     '#' => "something else".to_string(),
                     _ => what,
                 };
@@ -682,15 +946,10 @@ impl Scene<'_> {
     /// tool for it, -1 when it is a wrong one, 0 when the item makes no difference. The method returns a struct, so
     /// its code is called with the place for the answer first.
     fn verdict(&mut self, blockhead: u32, action: u32) -> i32 {
-        let test = self.objc.sel(self.c, GOOD_OR_BAD);
-        let code = self.objc.send(self.c, blockhead, "methodForSelector:", &[test]);
-        if code == 0 || action == 0 {
+        if action == 0 {
             return 0;
         }
-        self.with_scratch(16, |scene, out| {
-            let _ = scene.c.call(code, &[out, blockhead, test, action]);
-            scene.word(out) as i32
-        })
+        self.send_struct(blockhead, GOOD_OR_BAD, &[action], 4).first().map_or(0, |word| *word as i32)
     }
 
     /// The verdict the same action would get with another carried item. The object id is a 64-bit argument, which the
@@ -1392,6 +1651,7 @@ impl Scene<'_> {
             Command::Put { slot, inside, count, .. } => self.put(blockhead, *slot, *inside, *count),
             Command::Take { slot, count, .. } => self.take(blockhead, *slot, *count),
             Command::Drop { slot, inside, count, .. } => self.drop_items(blockhead, *slot, *inside, *count),
+            Command::Do { action, args, .. } => self.extra(blockhead, action, args),
             Command::Wake { .. } => {
                 self.objc.send(self.c, blockhead, "wakeUp", &[]);
                 Ok(self.status(blockhead))
@@ -1482,8 +1742,8 @@ impl Agent {
         }
     }
 
-    fn scene<'a>(&'a self, c: &'a mut Cpu, world: u32) -> Scene<'a> {
-        Scene { game: &self.game, objc: &self.objc, c, world, tilt: &self.tilt }
+    fn scene<'a>(&'a self, c: &'a mut Cpu, world: u32, vm: &'a Vm) -> Scene<'a> {
+        Scene { game: &self.game, objc: &self.objc, c, world, tilt: &self.tilt, vm }
     }
 
     /// Holds the lean a `steer` asked for, frame by frame (other input writes the same numbers), until its time is up.
@@ -1497,7 +1757,7 @@ impl Agent {
     }
 
     /// Runs the commands that arrived since the last frame.
-    pub(crate) fn frame(&self, c: &mut Cpu) {
+    pub(crate) fn frame(&self, c: &mut Cpu, vm: &Vm) {
         if self.waiting.load(Ordering::Relaxed) {
             self.install(c);
         }
@@ -1505,16 +1765,16 @@ impl Agent {
         // The game pauses itself after a while without touches; an agent's commands are not touches.
         if world != 0 && self.frames.fetch_add(1, Ordering::Relaxed) % IDLE_RESET_FRAMES == 0 {
             self.objc.send(c, world, "resetPauseIdleTimer", &[]);
-            self.aim_camera(&mut self.scene(c, world));
+            self.aim_camera(&mut self.scene(c, world, vm));
         }
         if world != 0 {
-            self.keep_tilt(&mut self.scene(c, world));
+            self.keep_tilt(&mut self.scene(c, world, vm));
         }
         self.server.inbox().serve(|command| {
             if world == 0 {
                 return Err("no world is open in the game".to_string());
             }
-            self.scene(c, world).run(command)
+            self.scene(c, world, vm).run(command)
         });
     }
 }

@@ -77,6 +77,7 @@ impl FakeGame {
             Command::Put { slot, inside, count, .. } => json!({ "put": format!("{slot} {inside:?} {count:?}") }),
             Command::Take { slot, count, .. } => json!({ "took": format!("{slot} {count:?}") }),
             Command::Drop { slot, inside, count, .. } => json!({ "dropped": format!("{slot} {inside:?} {count:?}") }),
+            Command::Do { action, args, .. } => json!({ "did": action, "with": args }),
         })
     }
 }
@@ -152,6 +153,8 @@ fn commands_survive_the_trip_through_json() {
         Command::Take { who: who.clone(), slot: 15, count: Some(2) },
         Command::Drop { who: None, slot: 6, inside: None, count: None },
         Command::Drop { who: who.clone(), slot: 1, inside: Some(3), count: Some(2) },
+        Command::Do { who: None, action: "popup".to_string(), args: Vec::new() },
+        Command::Do { who: who.clone(), action: "press".to_string(), args: vec!["NOT NOW".to_string()] },
     ];
     for command in all {
         let json = command.to_json();
@@ -175,6 +178,11 @@ fn bad_requests_say_what_is_wrong() {
     assert!(err(json!({ "cmd": "chest", "y": 1 })).contains("\"x\""));
     assert!(err(json!({ "cmd": "put" })).contains("\"slot\""));
     assert!(err(json!({ "cmd": "take", "slot": "first" })).contains("\"slot\""));
+    assert!(err(json!({ "cmd": "do" })).contains("\"action\""));
+    assert!(err(json!({ "cmd": "do", "action": "" })).contains("\"action\""));
+    let numbered = Command::from_json(&json!({ "cmd": "do", "action": "move", "args": [3, "to", 5] })).unwrap();
+    let words = vec!["3".to_string(), "to".to_string(), "5".to_string()];
+    assert_eq!(numbered, Command::Do { who: None, action: "move".to_string(), args: words });
 }
 
 #[test]

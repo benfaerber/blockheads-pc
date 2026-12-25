@@ -181,6 +181,7 @@ fn text_lookups_serve_scripts() {
     assert!(e.vm.has_text("hello"));
     assert!(e.vm.has_text("GO"));
     assert!(!e.vm.has_text("missing"));
+    assert_eq!(e.vm.shown_texts(), ["Hello there", "Go", "No"]);
     // the label of a button stands for the button: here the text is on the button itself
     let (x, y) = e.vm.control_screen_pos("go").unwrap();
     assert_eq!((x, y), e.vm.ui_to_screen(150.0, 370.0));

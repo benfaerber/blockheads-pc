@@ -23,7 +23,7 @@ struct Tool {
     extra: &'static [(&'static str, &'static str)],
 }
 
-const TOOLS: [Tool; 27] = [
+const TOOLS: [Tool; 28] = [
     Tool {
         name: "blockheads",
         about: "List the blockheads that can be steered, with position and state.",
@@ -35,7 +35,10 @@ const TOOLS: [Tool; 27] = [
         about: "Where a blockhead is, its health, hunger and energy and whether it is busy. Also what a player reads off \
                 the screen: notice (the message at the top, such as why the blockhead is slow), light (0 to 1; below 0.1 \
                 it cannot see and moves and works slowly), daylight (low at night), temperature, environment (how well \
-                it copes with light, temperature and exposure), rain and drowning.",
+                it copes with light, temperature and exposure), rain and drowning. making tells what the blockhead is \
+                crafting: the item, how many are left, how far the one in work is (done, 0 to 1) and about how many \
+                seconds remain. popup is the alert the game shows over everything, or null: while one is up nothing \
+                else can be seen or done on the screen, so answer it with do press.",
         takes_tile: false,
         extra: &[],
     },
@@ -45,7 +48,10 @@ const TOOLS: [Tool; 27] = [
                 objects (workbenches, chests), dropped (items lying on the ground; walking there picks them up) and \
                 creatures (animals in view, such as dodo or dropbear, each with its health from 1 down to 0), plants (each tree \
 with its kind and height and each crop with its kind and whether it flowers, at the tile it grows from). The map names \
-what stands in a tile too: a ladder, a door, a window, a lantern, a fire.",
+what stands in a tile too: a ladder, a door, a window, a lantern, a fire. A comma is air in front of a back wall (the \
+legend names the wall's blocks): a room with back walls is shelter, a dot is open air. A tree's tiles read leaves and \
+tree trunk, with what they give. An object tells more where the game shows more: a sign its text, a working bench what \
+it is making and how far it is, a machine its electricity. An animal tells its name, whether it is tame and its fullness.",
         takes_tile: false,
         extra: &[("radius", "How many tiles to show in each direction (default 8).")],
     },
@@ -228,6 +234,22 @@ as dropped items (look lists them) and are picked up again by act on their tile.
         ],
     },
     Tool {
+        name: "do",
+        about: "The rarer things a player does in panels and popups. action names one, args are its words. \
+popup: the alert the game shows over everything, with its words and button captions (status gives it as popup too). \
+press: press the button of that alert whose caption args give, as in press [\"NOT NOW\"]. \
+meditate: sit down and meditate. \
+hurry: finish the blockhead's craft at once for time crystals, as the Complete button does. \
+move: move carried items to another slot, args [FROM, TO] or [FROM, TO, COUNT], each a slot number or SLOT.PLACE for a \
+place inside the basket in that slot, as in move [\"6\", \"3.1\"]. \
+help: the full list this game build knows, with what each takes.",
+        takes_tile: false,
+        extra: &[
+            ("action", "The action's name."),
+            ("args", "The action's words, in order: numbers too are written as strings."),
+        ],
+    },
+    Tool {
         name: "wait",
         about: "Wait until the blockhead has nothing left to do, then report its status.",
         takes_tile: false,
@@ -249,9 +271,12 @@ impl Tool {
             required.extend(["x", "y"]);
         }
         for (name, about) in self.extra {
-            let kind = if *name == "direction" { "string" } else { "integer" };
-            properties[*name] = json!({ "type": kind, "description": about });
-            required.extend(["slot", "item", "direction"].contains(name).then_some(*name));
+            properties[*name] = match *name {
+                "direction" | "action" => json!({ "type": "string", "description": about }),
+                "args" => json!({ "type": "array", "items": { "type": "string" }, "description": about }),
+                _ => whole(about),
+            };
+            required.extend(["slot", "item", "direction", "action"].contains(name).then_some(*name));
         }
         json!({
             "name": self.name,

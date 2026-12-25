@@ -37,6 +37,7 @@ pub const USAGE: &str = "usage: bhpc-run agent [--port N] [--blockhead NAME] COM
   take SLOT [COUNT]       move items of a slot of the open chest into the inventory
   drop SLOT [COUNT] [--inside PLACE]
                           drop items of an inventory slot (or of a place in its basket) on the ground
+  do ACTION [WORDS...]    the rarer things a player does in panels and popups (do help lists them)
   wait [--wait S]         wait until the blockhead has nothing left to do
   mcp                     serve these commands as MCP tools on stdin/stdout
 The game must run with \"AI control\" switched on (bhpc-run --agent).";
@@ -127,6 +128,10 @@ impl Cli {
                 }
             }
             "put" | "take" | "drop" => request["slot"] = json!(plain.number::<u32>("SLOT")?),
+            "do" => {
+                request["action"] = json!(plain.left.next().ok_or("do needs an action (do help lists them)")?);
+                request["args"] = json!(plain.left.by_ref().cloned().collect::<Vec<String>>());
+            }
             _ => {}
         }
         if ["craft", "fuel"].contains(&verb.as_str()) {

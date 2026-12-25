@@ -31,31 +31,123 @@ pub fn port_from_args(args: &[String]) -> u16 {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Blockheads,
-    Status { who: Option<String> },
-    Look { who: Option<String>, radius: u32 },
-    Inventory { who: Option<String> },
-    Go { who: Option<String>, x: i32, y: i32 },
-    Act { who: Option<String>, x: i32, y: i32 },
-    Remove { who: Option<String>, x: i32, y: i32 },
-    Attack { who: Option<String>, x: i32, y: i32 },
-    Select { who: Option<String>, slot: u32, inside: Option<u32> },
-    Use { who: Option<String> },
-    Stop { who: Option<String> },
-    Sleep { who: Option<String> },
-    Wake { who: Option<String> },
-    Follow { who: Option<String> },
-    Resume { who: Option<String> },
-    Close { who: Option<String> },
-    Recipes { who: Option<String>, x: i32, y: i32 },
-    Craft { who: Option<String>, x: i32, y: i32, item: u32, count: u32 },
-    Fuel { who: Option<String>, x: i32, y: i32, item: u32, count: u32 },
-    View { who: Option<String>, x: i32, y: i32 },
-    Ride { who: Option<String>, x: i32, y: i32 },
-    Steer { who: Option<String>, lean: Lean, seconds: u32 },
-    Chest { who: Option<String>, at: Option<(i32, i32)> },
-    Put { who: Option<String>, slot: u32, inside: Option<u32>, count: Option<u32> },
-    Take { who: Option<String>, slot: u32, count: Option<u32> },
-    Drop { who: Option<String>, slot: u32, inside: Option<u32>, count: Option<u32> },
+    Status {
+        who: Option<String>,
+    },
+    Look {
+        who: Option<String>,
+        radius: u32,
+    },
+    Inventory {
+        who: Option<String>,
+    },
+    Go {
+        who: Option<String>,
+        x: i32,
+        y: i32,
+    },
+    Act {
+        who: Option<String>,
+        x: i32,
+        y: i32,
+    },
+    Remove {
+        who: Option<String>,
+        x: i32,
+        y: i32,
+    },
+    Attack {
+        who: Option<String>,
+        x: i32,
+        y: i32,
+    },
+    Select {
+        who: Option<String>,
+        slot: u32,
+        inside: Option<u32>,
+    },
+    Use {
+        who: Option<String>,
+    },
+    Stop {
+        who: Option<String>,
+    },
+    Sleep {
+        who: Option<String>,
+    },
+    Wake {
+        who: Option<String>,
+    },
+    Follow {
+        who: Option<String>,
+    },
+    Resume {
+        who: Option<String>,
+    },
+    Close {
+        who: Option<String>,
+    },
+    Recipes {
+        who: Option<String>,
+        x: i32,
+        y: i32,
+    },
+    Craft {
+        who: Option<String>,
+        x: i32,
+        y: i32,
+        item: u32,
+        count: u32,
+    },
+    Fuel {
+        who: Option<String>,
+        x: i32,
+        y: i32,
+        item: u32,
+        count: u32,
+    },
+    View {
+        who: Option<String>,
+        x: i32,
+        y: i32,
+    },
+    Ride {
+        who: Option<String>,
+        x: i32,
+        y: i32,
+    },
+    Steer {
+        who: Option<String>,
+        lean: Lean,
+        seconds: u32,
+    },
+    Chest {
+        who: Option<String>,
+        at: Option<(i32, i32)>,
+    },
+    Put {
+        who: Option<String>,
+        slot: u32,
+        inside: Option<u32>,
+        count: Option<u32>,
+    },
+    Take {
+        who: Option<String>,
+        slot: u32,
+        count: Option<u32>,
+    },
+    Drop {
+        who: Option<String>,
+        slot: u32,
+        inside: Option<u32>,
+        count: Option<u32>,
+    },
+    /// One of the rarer things a player does in panels and popups, by name, with its words.
+    Do {
+        who: Option<String>,
+        action: String,
+        args: Vec<String>,
+    },
 }
 
 struct Fields<'a> {
@@ -79,6 +171,16 @@ impl Fields<'_> {
 
     fn amount(&self) -> Option<u32> {
         self.object.get("count").and_then(Value::as_u64).map(|n| n.clamp(1, u64::from(MAX_COUNT)) as u32)
+    }
+
+    fn action(&self) -> Result<String, String> {
+        let word = self.object.get("action").and_then(Value::as_str).filter(|word| !word.is_empty());
+        word.map(str::to_string).ok_or(format!("\"{}\" needs an \"action\"", self.name))
+    }
+
+    fn args(&self) -> Vec<String> {
+        let given = self.object.get("args").and_then(Value::as_array).cloned().unwrap_or_default();
+        given.iter().map(|word| word.as_str().map_or(word.to_string(), str::to_string)).collect()
     }
 
     fn tile(&self) -> Result<Option<(i32, i32)>, String> {
@@ -175,6 +277,7 @@ impl Command {
             "put" => Command::Put { who: f.who(), slot: f.number("slot")?, inside: f.inside(), count: f.amount() },
             "take" => Command::Take { who: f.who(), slot: f.number("slot")?, count: f.amount() },
             "drop" => Command::Drop { who: f.who(), slot: f.number("slot")?, inside: f.inside(), count: f.amount() },
+            "do" => Command::Do { who: f.who(), action: f.action()?, args: f.args() },
             other => return Err(format!("unknown command \"{other}\"")),
         })
     }
@@ -221,6 +324,7 @@ impl Command {
             Command::Drop { who, slot, inside, count } => {
                 ("drop", who, json!({ "slot": slot, "inside": inside, "count": count }))
             }
+            Command::Do { who, action, args } => ("do", who, json!({ "action": action, "args": args })),
         };
         object["cmd"] = json!(name);
         if let Some(who) = who {
@@ -275,7 +379,8 @@ impl Command {
             | Command::Chest { who, .. }
             | Command::Put { who, .. }
             | Command::Take { who, .. }
-            | Command::Drop { who, .. } => who.as_deref(),
+            | Command::Drop { who, .. }
+            | Command::Do { who, .. } => who.as_deref(),
         }
     }
 }
