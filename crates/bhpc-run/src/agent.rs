@@ -248,12 +248,7 @@ impl Scene<'_> {
 
     /// The name of the chest, workbench or other thing that stands in a tile.
     fn standing(&mut self, x: i32, y: i32) -> Option<String> {
-        let dynamic_world = self.dynamic_world();
-        let at = [x as u32, y as u32];
-        let object = match self.objc.send(self.c, dynamic_world, "interactionObjectAtPos:", &at) {
-            0 => self.objc.send(self.c, dynamic_world, "workbenchAtPos:", &at),
-            object => object,
-        };
+        let object = self.placed(x, y);
         let title = self.objc.send(self.c, object, "title", &[]);
         Some(self.objc.string(self.c, title).to_lowercase()).filter(|text| !text.is_empty())
     }
@@ -445,14 +440,26 @@ impl Scene<'_> {
     }
 
     /// The id of the chest, door or other thing that stands in a tile; the game's taps name it when they use one.
+    fn unique_id(&mut self, object: u32) -> [u32; 2] {
+        let at = self.ivar(object, self.game.unique_id);
+        [self.word(at), self.word(at + 4)]
+    }
+
     fn object_id(&mut self, x: i32, y: i32) -> [u32; 2] {
         let dynamic_world = self.dynamic_world();
         match self.objc.send(self.c, dynamic_world, "interactionObjectAtPos:", &[x as u32, y as u32]) {
             0 => [0, 0],
-            object => {
-                let at = self.ivar(object, self.game.unique_id);
-                [self.word(at), self.word(at + 4)]
-            }
+            object => self.unique_id(object),
+        }
+    }
+
+    /// The chest, bed, workbench or other placed thing of a tile, 0 without one.
+    fn placed(&mut self, x: i32, y: i32) -> u32 {
+        let dynamic_world = self.dynamic_world();
+        let at = [x as u32, y as u32];
+        match self.objc.send(self.c, dynamic_world, "interactionObjectAtPos:", &at) {
+            0 => self.objc.send(self.c, dynamic_world, "workbenchAtPos:", &at),
+            object => object,
         }
     }
 
@@ -478,6 +485,25 @@ impl Scene<'_> {
         self.loaded_tile(x, y)?;
         self.leave_chest(blockhead);
         self.queue(blockhead, x, y, MOVE)
+    }
+
+    /// Takes up what stands in a tile (a chest, a bench, a bed), as the Remove button of the game's menu does: the game
+    /// queues a dig that names the object.
+    fn remove(&mut self, blockhead: u32, x: i32, y: i32) -> Result<Value, String> {
+        self.loaded_tile(x, y)?;
+        let object = self.placed(x, y);
+        let what = self.standing(x, y).ok_or(format!("nothing stands at x={x} y={y} (use act to dig a block)"))?;
+        if self.objc.send(self.c, object, "canBeRemovedByBlockhead:", &[blockhead]) & 0xff == 0 {
+            return Err(format!("the game does not let this blockhead take up the {what} at x={x} y={y}"));
+        }
+        self.leave_chest(blockhead);
+        let id = self.unique_id(object);
+        let args = [x as u32, y as u32, DIG, 0, id[0], id[1], 0, 0, 0, 0];
+        if self.objc.send(self.c, blockhead, QUEUE, &args) & 0xff == 0 {
+            return Err(format!("the game refused: the blockhead cannot reach the {what} at x={x} y={y}"));
+        }
+        let waiting = self.objc.send(self.c, blockhead, "actionCount", &[]);
+        Ok(json!({ "queued": true, "action": format!("take up the {what}"), "queued_actions": waiting }))
     }
 
     fn act(&mut self, blockhead: u32, x: i32, y: i32) -> Result<Value, String> {
@@ -759,6 +785,7 @@ impl Scene<'_> {
             Command::Inventory { .. } => Ok(self.inventory(blockhead)),
             Command::Go { x, y, .. } => self.go(blockhead, *x, *y),
             Command::Act { x, y, .. } => self.act(blockhead, *x, *y),
+            Command::Remove { x, y, .. } => self.remove(blockhead, *x, *y),
             Command::Select { slot, inside, .. } => {
                 if let Some(place) = inside {
                     self.hold_inside(blockhead, *slot, *place)?;

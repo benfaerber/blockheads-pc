@@ -268,6 +268,9 @@ Umbrella rules: `../AGENTS.md`.
 - The game opens its pause menu after less than a minute without touches (`World.pauseIdleTimer`); agent commands are
   not touches, so `Agent::frame` calls `resetPauseIdleTimer` every 120 frames. `Blockhead.paused` is true in that menu
   (`game_paused` in `status`); `pauseResumeButtonTapped` leaves it.
+- Remove (the menu's button, `-[World removeDynamicObjectTappedAtDynamicObject:withBlockhead:]`) is a queued dig
+  (interaction 1) that names the object in `interactionObjectID`; boats, train cars, signs and paintings have numbers
+  of their own there (18, 22, 23, 7), which `remove` does not use yet.
 - Time crystals are no inventory item: `[[CrystalManager instance] amount]` is the count on the screen, and
   `-[World craftItem:atWorkbench:withBlockhead:count:]` takes a recipe's crystals from it by itself.
 - What the screen tells a player: `-[World currentTipText]` is the line at the top (`[TipManager instance]`'s

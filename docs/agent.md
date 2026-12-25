@@ -61,7 +61,9 @@ is on, the game does not open that menu by itself after a while without touches.
 Workbenches: `look` lists them under `objects` (the portal is one). `recipes` numbers what a workbench makes at its
 level, with what each item needs, how much of it the blockhead carries and the seconds it takes; `craft` takes that
 number and an optional count. The blockhead walks to the workbench and stands there while it works (`crafting` in
-`status`). A crafted workbench is an item: hold it and `act` on a free tile to put it down. Entries the game sells
+`status`). A crafted workbench is an item: hold it and `act` on a free tile to put it down. `remove X Y` takes a placed
+thing (a chest with what is in it, a bed, a workbench) up again, as the Remove button of the game's menu does; with a
+full inventory it lies on the ground as a dropped item. Entries the game sells
 for money are listed but cannot be made this way. A recipe that costs time crystals is paid from the player's own
 count (the number in the corner of the screen, `time_crystals` in `status`), which is what the recipe shows as carried.
 

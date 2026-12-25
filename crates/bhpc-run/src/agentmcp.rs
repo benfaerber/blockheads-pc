@@ -23,7 +23,7 @@ struct Tool {
     extra: &'static [(&'static str, &'static str)],
 }
 
-const TOOLS: [Tool; 20] = [
+const TOOLS: [Tool; 21] = [
     Tool {
         name: "blockheads",
         about: "List the blockheads that can be steered, with position and state.",
@@ -53,6 +53,14 @@ const TOOLS: [Tool; 20] = [
         name: "act",
         about: "Do what a tap on a tile does with the held item: dig a block, chop a tree, pick fruit, place the held \
 block, open the chest that stands there. The blockhead walks there first.",
+        takes_tile: true,
+        extra: &[],
+    },
+    Tool {
+        name: "remove",
+        about: "Take up what stands on a tile, as the Remove button of the game's menu does: a chest, a workbench, a \
+bed, a campfire. It becomes an item again (a chest keeps what is in it). The blockhead walks there first and needs a \
+free inventory slot.",
         takes_tile: true,
         extra: &[],
     },

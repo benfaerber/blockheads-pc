@@ -14,6 +14,7 @@ pub const USAGE: &str = "usage: bhpc-run agent [--port N] [--blockhead NAME] COM
   inventory               what a blockhead carries
   go X Y [--wait [S]]     walk to a tile
   act X Y [--wait [S]]    do what a tap on that tile does with the held item (dig, chop, pick, place, open a chest)
+  remove X Y [--wait [S]] take up what stands on that tile (a chest, a bench, a bed, a fire), as the game's Remove button does
   select SLOT [INSIDE]    hold the item of an inventory slot, or of a place inside the basket in that slot
   use                     use the held item on the blockhead itself (eat the held food)
   stop                    drop everything the blockhead was told to do
@@ -93,7 +94,7 @@ impl Cli {
         let verb = plain.left.next().ok_or("no command given")?;
         request["cmd"] = json!(verb);
         match verb.as_str() {
-            "go" | "act" | "recipes" | "craft" => {
+            "go" | "act" | "remove" | "recipes" | "craft" => {
                 request["x"] = json!(plain.number::<i32>("X")?);
                 request["y"] = json!(plain.number::<i32>("Y")?);
             }

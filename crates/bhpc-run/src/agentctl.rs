@@ -36,6 +36,7 @@ pub enum Command {
     Inventory { who: Option<String> },
     Go { who: Option<String>, x: i32, y: i32 },
     Act { who: Option<String>, x: i32, y: i32 },
+    Remove { who: Option<String>, x: i32, y: i32 },
     Select { who: Option<String>, slot: u32, inside: Option<u32> },
     Use { who: Option<String> },
     Stop { who: Option<String> },
@@ -98,6 +99,7 @@ impl Command {
             "inventory" => Command::Inventory { who: f.who() },
             "go" => Command::Go { who: f.who(), x: f.number("x")?, y: f.number("y")? },
             "act" => Command::Act { who: f.who(), x: f.number("x")?, y: f.number("y")? },
+            "remove" => Command::Remove { who: f.who(), x: f.number("x")?, y: f.number("y")? },
             "select" => Command::Select { who: f.who(), slot: f.number("slot")?, inside: f.inside() },
             "use" => Command::Use { who: f.who() },
             "stop" => Command::Stop { who: f.who() },
@@ -129,6 +131,7 @@ impl Command {
             Command::Inventory { who } => ("inventory", who, json!({})),
             Command::Go { who, x, y } => ("go", who, json!({ "x": x, "y": y })),
             Command::Act { who, x, y } => ("act", who, json!({ "x": x, "y": y })),
+            Command::Remove { who, x, y } => ("remove", who, json!({ "x": x, "y": y })),
             Command::Select { who, slot, inside: None } => ("select", who, json!({ "slot": slot })),
             Command::Select { who, slot, inside: Some(place) } => {
                 ("select", who, json!({ "slot": slot, "inside": place }))
@@ -166,6 +169,7 @@ impl Command {
             | Command::Inventory { who }
             | Command::Go { who, .. }
             | Command::Act { who, .. }
+            | Command::Remove { who, .. }
             | Command::Select { who, .. }
             | Command::Use { who }
             | Command::Stop { who }

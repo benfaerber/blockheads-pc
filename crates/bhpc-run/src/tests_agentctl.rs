@@ -57,7 +57,9 @@ impl FakeGame {
                 "objects": [{ "kind": "Chest", "x": 9, "y": 20 }],
             }),
             Command::Inventory { .. } => json!({ "slots": [] }),
-            Command::Go { x, y, .. } | Command::Act { x, y, .. } => json!({ "queued": true, "x": x, "y": y }),
+            Command::Go { x, y, .. } | Command::Act { x, y, .. } | Command::Remove { x, y, .. } => {
+                json!({ "queued": true, "x": x, "y": y })
+            }
             Command::Select { slot, inside, .. } => json!({ "selected_slot": slot, "inside": inside }),
             Command::Use { .. } | Command::Stop { .. } | Command::Wake { .. } => json!({ "idle": true }),
             Command::Sleep { .. } => json!({ "asleep": true }),
@@ -117,6 +119,7 @@ fn commands_survive_the_trip_through_json() {
         Command::Inventory { who: who.clone() },
         Command::Go { who: None, x: 11325, y: 521 },
         Command::Act { who: who.clone(), x: -3, y: 4 },
+        Command::Remove { who: who.clone(), x: 7, y: -2 },
         Command::Select { who: who.clone(), slot: 2, inside: None },
         Command::Select { who: None, slot: 3, inside: Some(1) },
         Command::Use { who: who.clone() },
