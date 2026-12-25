@@ -177,9 +177,10 @@ impl Scene<'_> {
         Some(self.objc.string(self.c, name).to_lowercase()).filter(|text| !text.is_empty())
     }
 
-    /// The message the game shows at the top of the screen about this blockhead ("... is working slowly because ...").
-    fn notice(&mut self, blockhead: u32) -> Option<String> {
-        let text = self.objc.send(self.c, blockhead, "currentTipText", &[]);
+    /// The message the game shows at the top of the screen ("... is moving slowly because he can't see"). It is about
+    /// the blockhead the player has selected.
+    fn notice(&mut self) -> Option<String> {
+        let text = self.objc.send(self.c, self.world, "currentTipText", &[]);
         let line = self.objc.string(self.c, text).split_whitespace().collect::<Vec<_>>().join(" ");
         Some(line).filter(|line| !line.is_empty())
     }
@@ -191,6 +192,8 @@ impl Scene<'_> {
         let held = self.objc.send(self.c, blockhead, "heldItemType", &[]);
         let dynamic_world = self.dynamic_world();
         let at_chest = self.using_chest(blockhead).is_some();
+        let played = self.objc.send(self.c, dynamic_world, "activeBlockhead", &[]) == blockhead;
+        let notice = Some(played).filter(|played| *played).and_then(|_| self.notice());
         json!({
             "name": self.name(blockhead),
             "x": x,
@@ -209,8 +212,8 @@ impl Scene<'_> {
             "happiness": self.float(blockhead, "happiness"),
             "light": self.float(blockhead, "environmentLight"),
             "time_of_day": self.float(self.world, "timeOfDayFraction"),
-            "notice": self.notice(blockhead),
-            "being_played": self.objc.send(self.c, dynamic_world, "activeBlockhead", &[]) == blockhead,
+            "notice": notice,
+            "being_played": played,
         })
     }
 
