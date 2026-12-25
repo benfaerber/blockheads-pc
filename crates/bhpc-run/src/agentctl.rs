@@ -49,6 +49,7 @@ pub enum Command {
     Recipes { who: Option<String>, x: i32, y: i32 },
     Craft { who: Option<String>, x: i32, y: i32, item: u32, count: u32 },
     Fuel { who: Option<String>, x: i32, y: i32, item: u32, count: u32 },
+    View { who: Option<String>, x: i32, y: i32 },
     Chest { who: Option<String>, at: Option<(i32, i32)> },
     Put { who: Option<String>, slot: u32, inside: Option<u32>, count: Option<u32> },
     Take { who: Option<String>, slot: u32, count: Option<u32> },
@@ -101,6 +102,7 @@ impl Command {
             "look" => Command::Look { who: f.who(), radius: f.radius() },
             "inventory" => Command::Inventory { who: f.who() },
             "go" => Command::Go { who: f.who(), x: f.number("x")?, y: f.number("y")? },
+            "view" => Command::View { who: f.who(), x: f.number("x")?, y: f.number("y")? },
             "act" => Command::Act { who: f.who(), x: f.number("x")?, y: f.number("y")? },
             "remove" => Command::Remove { who: f.who(), x: f.number("x")?, y: f.number("y")? },
             "attack" => Command::Attack { who: f.who(), x: f.number("x")?, y: f.number("y")? },
@@ -142,6 +144,7 @@ impl Command {
             Command::Look { who, radius } => ("look", who, json!({ "radius": radius })),
             Command::Inventory { who } => ("inventory", who, json!({})),
             Command::Go { who, x, y } => ("go", who, json!({ "x": x, "y": y })),
+            Command::View { who, x, y } => ("view", who, json!({ "x": x, "y": y })),
             Command::Act { who, x, y } => ("act", who, json!({ "x": x, "y": y })),
             Command::Remove { who, x, y } => ("remove", who, json!({ "x": x, "y": y })),
             Command::Attack { who, x, y } => ("attack", who, json!({ "x": x, "y": y })),
@@ -218,6 +221,7 @@ impl Command {
             | Command::Recipes { who, .. }
             | Command::Craft { who, .. }
             | Command::Fuel { who, .. }
+            | Command::View { who, .. }
             | Command::Chest { who, .. }
             | Command::Put { who, .. }
             | Command::Take { who, .. }

@@ -59,6 +59,8 @@ fn commands_reach_the_game() {
     assert!(code == 0 && out.contains("\"times\": 6"), "{out}");
     let (code, out, _) = run(&["--port", &port, "fuel", "7", "8", "1", "4"], "");
     assert!(code == 0 && out.contains("\"added\": 4") && out.contains("\"fuel\": \"item 1\""), "{out}");
+    let (code, out, _) = run(&["--port", &port, "view", "7", "-8"], "");
+    assert!(code == 0 && out.contains("\"viewing\""), "{out}");
     let (code, out, _) = run(&["--port", &port, "chest"], "");
     assert!(code == 0 && out.contains("\"at\": \"None\""), "{out}");
     let (code, out, _) = run(&["--port", &port, "chest", "7", "-8"], "");

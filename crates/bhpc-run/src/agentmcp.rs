@@ -23,7 +23,7 @@ struct Tool {
     extra: &'static [(&'static str, &'static str)],
 }
 
-const TOOLS: [Tool; 24] = [
+const TOOLS: [Tool; 25] = [
     Tool {
         name: "blockheads",
         about: "List the blockheads that can be steered, with position and state.",
@@ -109,6 +109,15 @@ moves to inventory slot 0, the clothing slot).",
         extra: &[],
     },
     Tool { name: "wake", about: "Wake a sleeping blockhead.", takes_tile: false, extra: &[] },
+    Tool {
+        name: "view",
+        about: "Turn the game's camera to a tile far from every blockhead, as a player pans there. The game only \
+keeps the world loaded around blockheads and the camera: a workbench or portal further away answers recipes and \
+craft with there is no workbench until it is in view. To teleport to a far portal: view its tile, wait a few \
+seconds, read recipes there, then craft its teleport here entry. The camera returns with the next order or follow.",
+        takes_tile: true,
+        extra: &[],
+    },
     Tool {
         name: "follow",
         about: "Keep the game's camera on the blockhead. With a blockhead named, that one becomes the one being \

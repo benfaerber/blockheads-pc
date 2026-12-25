@@ -48,6 +48,7 @@ fn the_handshake_lists_the_tools() {
         "stop",
         "sleep",
         "wake",
+        "view",
         "follow",
         "resume",
         "close",

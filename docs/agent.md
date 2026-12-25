@@ -73,6 +73,11 @@ With several blockheads the camera, and with it the one being played, moves by i
 leaves a blockhead that sleeps or stands for one that does more. So a caller with two blockheads names the
 blockhead in each command.
 
+The game keeps the world loaded only around blockheads and the camera, so a workbench or portal far from every
+blockhead is not there for `recipes` and `craft`. `view X Y` pans the camera to a tile as a player's drag does;
+a few seconds later the place answers, and `craft` of a portal's "teleport here" brings the blockhead there. The
+game's own craft call sends whichever blockhead is being played, so `craft` makes the named one the played one first.
+
 `inventory` tells the `condition` of a used tool or piece of clothing: what is left of it, 1 down to 0 (the game
 counts wear up to 16384 in the item's `dataA`; of a stack the most used one is told).
 

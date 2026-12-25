@@ -911,6 +911,8 @@ impl Scene<'_> {
         }
         let class = self.game.craftable_class.ok_or("this build of the game has no CraftableItemObject")?;
         self.leave_chest(blockhead);
+        // The game's craft call sends whichever blockhead is being played, whatever blockhead it is given.
+        self.watch(blockhead);
         let object = self.objc.send(self.c, class, "alloc", &[]);
         let object = self.objc.send(self.c, object, "initWithCraftableItem:", &recipe.0);
         let done = match told["makes"].as_str() {
@@ -1119,6 +1121,14 @@ impl Scene<'_> {
         self.objc.send(self.c, self.world, "setFollowingBlockhead:", &[1]);
     }
 
+    /// Pans the camera to a tile, as a player's drag does: the game loads the world around what it shows.
+    fn view(&mut self, x: i32, y: i32) -> Value {
+        self.objc.send(self.c, self.world, "setFollowingBlockhead:", &[0]);
+        let middle = [(x as f32 + 0.5).to_bits(), (y as f32 + 0.5).to_bits()];
+        self.objc.send(self.c, self.world, "setTranslation:", &middle);
+        json!({ "viewing": [x, y], "note": "the camera is there until the next order or follow; give the game a few seconds to load the place" })
+    }
+
     /// A blockhead that does more than the one on screen: one at work while that one stands, one awake while it sleeps.
     fn better_view(&mut self) -> Option<u32> {
         let played = self.played();
@@ -1155,6 +1165,7 @@ impl Scene<'_> {
             Command::Look { radius, .. } => Ok(self.look(blockhead, *radius as i32)),
             Command::Inventory { .. } => Ok(self.inventory(blockhead)),
             Command::Go { x, y, .. } => self.go(blockhead, *x, *y),
+            Command::View { x, y, .. } => Ok(self.view(*x, *y)),
             Command::Act { x, y, .. } => self.act(blockhead, *x, *y),
             Command::Remove { x, y, .. } => self.remove(blockhead, *x, *y),
             Command::Attack { x, y, .. } => self.attack(blockhead, *x, *y),

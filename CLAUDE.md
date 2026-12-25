@@ -295,6 +295,10 @@ Umbrella rules: `../AGENTS.md`.
   memory, so a walk to the next zero item read the next level too (two "amethyst pickaxe", no sapphire upgrade).
 - Wear is `InventoryItem.dataA`, 0 to 16384 (`-[Blockhead usageMultiplierForFirstItemOfType:]` = 1 - dataA/16384);
   food uses `dataA`/`dataB` for other things. The camera rules for several blockheads are `aim_camera`.
+- `-[World craftItem:atWorkbench:withBlockhead:count:]` queues the action on `[dynamicWorld activeBlockhead]`,
+  not on the blockhead it is given: `craft` switches the played blockhead first. Dynamic objects exist only in
+  loaded macro blocks (around blockheads and the camera): `view` = `setFollowingBlockhead:0` + `-[World
+  setTranslation:]` (a `Vector2` in tiles) makes a far portal answer `workbenchAtPos:` a few seconds later.
 - Fuel: `-[Workbench requiresFuel]`, `fuelCount` (the panel stops at 10), `fuelItems`/`fuelItemCount` (an int
   array). The panel's buttons (`-[AddFuelUI fuelButton:]`) call `addToFuelForItem:` and the blockhead's
   `subtractItemsFromInventoryOfType:count:`; `fuel` does the same. An empty burner leaves the craft waiting
