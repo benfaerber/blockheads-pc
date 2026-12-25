@@ -68,6 +68,14 @@ one being played, so name the blockhead in each command from then on (`--blockhe
 once from wherever it stands, for the crystals the list names. A recipe names only the things it really takes: the
 game's list holds unused entries behind them.
 
+With several blockheads the camera, and with it the one being played, moves by itself: an order (`go`, `act`,
+`craft`, ...) brings it to that blockhead unless the one on screen is at work, and after about six seconds it
+leaves a blockhead that sleeps or stands for one that does more. So a caller with two blockheads names the
+blockhead in each command.
+
+`inventory` tells the `condition` of a used tool or piece of clothing: what is left of it, 1 down to 0 (the game
+counts wear up to 16384 in the item's `dataA`; of a stack the most used one is told).
+
 A furnace, kiln, campfire or other burner uses up fuel while it crafts; at 0 the craft stops and the game says
 "... IS OUT OF FUEL". `recipes` tells such a workbench's `fuel`: `left`, `most` (10) and `burns`, the things it
 takes with a number each and how many the blockhead carries. `fuel X Y ITEM [COUNT]` puts them in, as the buttons of

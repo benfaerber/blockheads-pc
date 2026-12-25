@@ -49,7 +49,13 @@ what stands in a tile too: a ladder, a door, a window, a lantern, a fire.",
         takes_tile: false,
         extra: &[("radius", "How many tiles to show in each direction (default 8).")],
     },
-    Tool { name: "inventory", about: "What a blockhead carries, by inventory slot.", takes_tile: false, extra: &[] },
+    Tool {
+        name: "inventory",
+        about: "What a blockhead carries, by inventory slot. A used tool or piece of clothing tells its condition: \
+how much of it is left, from 1 down to 0, where it breaks (of a stack, the most used one).",
+        takes_tile: false,
+        extra: &[],
+    },
     Tool { name: "go", about: "Walk to a tile (the game finds the path).", takes_tile: true, extra: &[] },
     Tool {
         name: "act",
@@ -106,7 +112,8 @@ moves to inventory slot 0, the clothing slot).",
     Tool {
         name: "follow",
         about: "Keep the game's camera on the blockhead. With a blockhead named, that one becomes the one being \
-played: the one commands without a name go to.",
+played: the one commands without a name go to. With several blockheads the camera moves by itself to the one that \
+was last given something to do, and away from one that sleeps or stands while another works.",
         takes_tile: false,
         extra: &[],
     },

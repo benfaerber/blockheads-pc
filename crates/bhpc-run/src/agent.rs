@@ -104,6 +104,10 @@ const GROWING: [(u32, &str); 21] = [
 const PORTAL: u32 = 1;
 const NEW_BLOCKHEAD: &str = "blockhead";
 const TELEPORT: &str = "teleport here";
+/// How many looks in a row (one each `IDLE_RESET_FRAMES`) must find a better view before the camera moves.
+const CAMERA_PATIENCE: u32 = 3;
+/// The wear at which a tool or a piece of clothing breaks.
+const WORN_OUT: u32 = 16384;
 /// The most fuel the game's fuel panel lets a workbench hold, and how near the blockhead must be to feed it.
 const FUEL_FULL: u32 = 10;
 const FUEL_REACH: i32 = 2;
@@ -531,6 +535,20 @@ impl Scene<'_> {
         })
     }
 
+    /// How much is left of the most used tool or piece of clothing of a stack, 1 down to 0: the game counts its
+    /// wear in `dataA`. Food keeps other things there and in `dataB`, and what was never used tells nothing.
+    fn condition(&mut self, items: &[u32]) -> Option<f64> {
+        let mut most = 0;
+        for item in items {
+            if self.objc.send(self.c, *item, "dataB", &[]) & 0xffff != 0 {
+                return None;
+            }
+            most = most.max(self.objc.send(self.c, *item, "dataA", &[]) & 0xffff);
+        }
+        let left = 1.0 - f64::from(most.min(WORN_OUT)) / f64::from(WORN_OUT);
+        (most > 0).then(|| (left * 100.0).round() / 100.0)
+    }
+
     fn stacks(&mut self, slots: u32) -> Vec<Value> {
         let mut filled = Vec::new();
         for (slot, stack) in self.array(slots).into_iter().enumerate() {
@@ -539,6 +557,9 @@ impl Scene<'_> {
                 let item = self.objc.send(self.c, *first, "itemType", &[]);
                 let name = self.item_name(item).unwrap_or(format!("item {item}"));
                 let mut told = json!({ "slot": slot, "item": name, "item_id": item, "count": items.len() });
+                if let Some(condition) = self.condition(&items) {
+                    told["condition"] = json!(condition);
+                }
                 let inside = self.objc.send(self.c, *first, "subItems", &[]);
                 if inside != 0 {
                     told["inside"] = json!(self.stacks(inside));
@@ -693,25 +714,28 @@ impl Scene<'_> {
         }
     }
 
-    /// What the workbench's menu lists: the items of every level up to its own. Each level's list ends with the
-    /// upgrade to the next level, and the menu leaves out the ones the workbench has already had.
+    /// What the workbench's menu lists: the items of every level up to its own. A level's list ends with the upgrade
+    /// to the next level (nothing but that marks its end: the next level's list may follow it in memory), and the
+    /// menu leaves out the upgrades the workbench has already had.
     fn recipe_list(&mut self, workbench: u32) -> Vec<Recipe> {
         self.price_blockhead(workbench);
         let level = self.objc.send(self.c, workbench, "level", &[]).min(Recipe::LEVELS - 1);
-        let count = self.objc.send(self.c, workbench, "numberOfCraftableItemsUpToCurrentLevel", &[]).min(Recipe::MOST);
         let levels = self.objc.send(self.c, workbench, "craftableItems", &[]);
         let mut list = Vec::new();
         for of_level in 0..=level {
             let mut at = self.word(levels + 4 * of_level);
-            while at != 0 && self.word(at) != 0 {
+            while at != 0 && self.word(at) != 0 && list.len() < Recipe::MOST as usize {
                 let recipe = Recipe((0..Recipe::WORDS).map(|w| self.word(at + 4 * w)).collect());
-                if of_level == level || !self.is_upgrade(&recipe) {
+                let upgrade = self.is_upgrade(&recipe);
+                if !upgrade || of_level == level {
                     list.push(recipe);
+                }
+                if upgrade {
+                    break;
                 }
                 at += 4 * Recipe::WORDS;
             }
         }
-        list.truncate(count as usize);
         list
     }
 
@@ -1069,12 +1093,63 @@ impl Scene<'_> {
         Ok(self.status(blockhead))
     }
 
+    /// What the camera would rather show: 2 for a blockhead at work, 1 for one standing awake, 0 for a sleeper.
+    fn worth_watching(&mut self, blockhead: u32) -> u32 {
+        if self.flag(blockhead, "asleep") {
+            return 0;
+        }
+        let at_work = self.objc.send(self.c, blockhead, "actionCount", &[]) != 0
+            || self.flag(blockhead, "interacting")
+            || self.flag(blockhead, "moving");
+        1 + u32::from(at_work)
+    }
+
+    fn played(&mut self) -> u32 {
+        let dynamic_world = self.dynamic_world();
+        self.objc.send(self.c, dynamic_world, "activeBlockhead", &[])
+    }
+
+    /// Makes a blockhead the one being played, as a tap on its portrait does: the camera goes to it.
+    fn watch(&mut self, blockhead: u32) {
+        if self.played() != blockhead {
+            let ui = self.objc.send(self.c, self.world, "uiManager", &[]);
+            let world_ui = self.objc.send(self.c, ui, "worldUI", &[]);
+            self.objc.send(self.c, world_ui, "setActiveBlockhead:dontFollow:", &[blockhead, 0]);
+        }
+        self.objc.send(self.c, self.world, "setFollowingBlockhead:", &[1]);
+    }
+
+    /// A blockhead that does more than the one on screen: one at work while that one stands, one awake while it sleeps.
+    fn better_view(&mut self) -> Option<u32> {
+        let played = self.played();
+        let shown = self.worth_watching(played);
+        let mut best = None;
+        for blockhead in self.blockheads() {
+            let worth = self.worth_watching(blockhead);
+            if blockhead != played && worth > best.map_or(shown, |(most, _)| most) {
+                best = Some((worth, blockhead));
+            }
+        }
+        best.map(|(_, blockhead)| blockhead)
+    }
+
+    /// An order moves the camera to its blockhead, unless the one on screen is at work.
+    fn watch_ordered(&mut self, blockhead: u32) {
+        let played = self.played();
+        if played != blockhead && self.worth_watching(played) < 2 {
+            self.watch(blockhead);
+        }
+    }
+
     fn run(&mut self, command: &Command) -> Result<Value, String> {
         if let Command::Blockheads = command {
             let all = self.blockheads();
             return Ok(json!({ "blockheads": all.into_iter().map(|b| self.status(b)).collect::<Vec<_>>() }));
         }
         let blockhead = self.find(command.who())?;
+        if command.orders() {
+            self.watch_ordered(blockhead);
+        }
         match command {
             Command::Blockheads | Command::Status { .. } => Ok(self.status(blockhead)),
             Command::Look { radius, .. } => Ok(self.look(blockhead, *radius as i32)),
@@ -1121,10 +1196,7 @@ impl Scene<'_> {
                 Ok(self.status(blockhead))
             }
             Command::Follow { .. } => {
-                let ui = self.objc.send(self.c, self.world, "uiManager", &[]);
-                let world_ui = self.objc.send(self.c, ui, "worldUI", &[]);
-                self.objc.send(self.c, world_ui, "setActiveBlockhead:dontFollow:", &[blockhead, 0]);
-                self.objc.send(self.c, self.world, "setFollowingBlockhead:", &[1]);
+                self.watch(blockhead);
                 Ok(self.status(blockhead))
             }
             Command::Resume { .. } => {
@@ -1147,6 +1219,7 @@ pub(crate) struct Agent {
     server: Server,
     waiting: AtomicBool,
     frames: AtomicU32,
+    elsewhere: AtomicU32,
 }
 
 impl Agent {
@@ -1169,6 +1242,7 @@ impl Agent {
             server,
             waiting: AtomicBool::new(true),
             frames: AtomicU32::new(0),
+            elsewhere: AtomicU32::new(0),
         };
         let target = |s: &str| Target::parse(s).expect("valid target");
         let world = agent.world.clone();
@@ -1188,6 +1262,19 @@ impl Agent {
         self.waiting.store(self.hooks.waiting() > 0, Ordering::Relaxed);
     }
 
+    /// With several blockheads the camera should not rest on a sleeper or a bystander while another works: after
+    /// a few looks that find a better view, that blockhead becomes the one being played.
+    fn aim_camera(&self, scene: &mut Scene) {
+        match scene.better_view() {
+            Some(blockhead) if self.elsewhere.fetch_add(1, Ordering::Relaxed) + 1 >= CAMERA_PATIENCE => {
+                self.elsewhere.store(0, Ordering::Relaxed);
+                scene.watch(blockhead);
+            }
+            Some(_) => {}
+            None => self.elsewhere.store(0, Ordering::Relaxed),
+        }
+    }
+
     /// Runs the commands that arrived since the last frame.
     pub(crate) fn frame(&self, c: &mut Cpu) {
         if self.waiting.load(Ordering::Relaxed) {
@@ -1197,6 +1284,7 @@ impl Agent {
         // The game pauses itself after a while without touches; an agent's commands are not touches.
         if world != 0 && self.frames.fetch_add(1, Ordering::Relaxed) % IDLE_RESET_FRAMES == 0 {
             self.objc.send(c, world, "resetPauseIdleTimer", &[]);
+            self.aim_camera(&mut Scene { game: &self.game, objc: &self.objc, c: &mut *c, world });
         }
         self.server.inbox().serve(|command| {
             if world == 0 {

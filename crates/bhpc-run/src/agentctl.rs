@@ -180,6 +180,23 @@ impl Command {
         object
     }
 
+    /// Whether the command gives the blockhead something to do: what a camera should then show.
+    pub fn orders(&self) -> bool {
+        matches!(
+            self,
+            Command::Go { .. }
+                | Command::Act { .. }
+                | Command::Remove { .. }
+                | Command::Attack { .. }
+                | Command::Use { .. }
+                | Command::Craft { .. }
+                | Command::Fuel { .. }
+                | Command::Put { .. }
+                | Command::Take { .. }
+                | Command::Drop { .. }
+        )
+    }
+
     pub fn who(&self) -> Option<&str> {
         match self {
             Command::Blockheads => None,

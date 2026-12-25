@@ -172,6 +172,15 @@ fn bad_requests_say_what_is_wrong() {
 }
 
 #[test]
+fn only_orders_move_the_camera() {
+    let command = |v: Value| Command::from_json(&v).unwrap();
+    assert!(command(json!({ "cmd": "go", "x": 1, "y": 2 })).orders());
+    assert!(command(json!({ "cmd": "drop", "slot": 1 })).orders());
+    assert!(!command(json!({ "cmd": "status" })).orders());
+    assert!(!command(json!({ "cmd": "sleep" })).orders());
+}
+
+#[test]
 fn craft_counts_and_basket_places_have_limits() {
     let craft = |v: Value| Command::from_json(&v).unwrap();
     let one = craft(json!({ "cmd": "craft", "x": 1, "y": 2, "item": 0 }));

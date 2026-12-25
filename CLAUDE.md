@@ -291,6 +291,10 @@ Umbrella rules: `../AGENTS.md`.
   makes the new blockhead the active one. `teleport here` is `-[World teleportToWorkbench:withBlockhead:
   craftableItemObject:]`; `-[WorldUI setActiveBlockhead:dontFollow:]` switches the played blockhead. A portal's
   `type` is 1.
+- A level's item array has no end mark but its upgrade entry (item 132): the portal's levels follow each other in
+  memory, so a walk to the next zero item read the next level too (two "amethyst pickaxe", no sapphire upgrade).
+- Wear is `InventoryItem.dataA`, 0 to 16384 (`-[Blockhead usageMultiplierForFirstItemOfType:]` = 1 - dataA/16384);
+  food uses `dataA`/`dataB` for other things. The camera rules for several blockheads are `aim_camera`.
 - Fuel: `-[Workbench requiresFuel]`, `fuelCount` (the panel stops at 10), `fuelItems`/`fuelItemCount` (an int
   array). The panel's buttons (`-[AddFuelUI fuelButton:]`) call `addToFuelForItem:` and the blockhead's
   `subtractItemsFromInventoryOfType:count:`; `fuel` does the same. An empty burner leaves the craft waiting
