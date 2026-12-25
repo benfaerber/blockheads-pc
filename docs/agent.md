@@ -24,6 +24,10 @@ bhpc-run agent sleep                      # lie down and sleep on the spot; the 
 bhpc-run agent wake
 bhpc-run agent follow                     # keep the game's camera on the blockhead
 bhpc-run agent resume                     # leave the game's pause menu
+bhpc-run agent close                      # close the panels the game has open on the screen
+bhpc-run agent select 3 1                 # hold what lies in place 1 of the basket in slot 3
+bhpc-run agent recipes 14430 518          # what the workbench (or the portal) at that tile makes
+bhpc-run agent craft 14430 518 0 --wait   # make item 0 of that list; the blockhead walks there first
 ```
 
 A blockhead gets tired: every dig, chop and placed block costs energy, and one whose `energy` (in `status`) is near 0
@@ -32,6 +36,15 @@ accepted at 0.59) and stands on the ground; the blockhead wakes up by itself whe
 lies down by itself.
 `status` also says `game_paused`: in the pause menu nothing that was queued happens until `resume`. While AI control
 is on, the game does not open that menu by itself after a while without touches.
+
+Workbenches: `look` lists them under `objects` (the portal is one). `recipes` numbers what a workbench makes at its
+level, with what each item needs, how much of it the blockhead carries and the seconds it takes; `craft` takes that
+number and an optional count. The blockhead walks to the workbench and stands there while it works (`crafting` in
+`status`). A crafted workbench is an item: hold it and `act` on a free tile to put it down. Entries the game sells
+for money, and recipes that cost time crystals, are listed but cannot be made this way.
+
+Baskets: what a blockhead digs up often lands in the basket it carries. `inventory` shows a basket's places under
+`inside`; `select SLOT PLACE` holds one of them, and recipes count what is in baskets.
 
 `--blockhead NAME` picks a blockhead by name (default: the one being played, or the only one); `--port N` matches
 the game's `--agent-port N` (default 47651). Exit code 1 and a message when the game refuses (tile out of reach,
@@ -64,6 +77,7 @@ For Claude Code: `claude mcp add blockheads -- bhpc-run agent mcp`. The tools ar
 
 ## Limits
 
-- Chests, crafting at workbenches and trading are not steered yet. A blockhead does not open the game's menus.
+- Chests and trading are not steered yet, and items cannot be moved between inventory slots. A blockhead does not
+  open the game's menus.
 - Tested in single-player worlds. On a server the game sends the same requests a tap would, and the server decides.
 - Tile names depend on the game build (1.7.6); other builds show ids.

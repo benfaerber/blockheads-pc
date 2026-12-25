@@ -34,6 +34,7 @@ const TILE_AIR: u8 = 2;
 const MOVE: u32 = 0;
 const DIG: u32 = 1;
 const PLACE: u32 = 3;
+const PUT_DOWN: u32 = 2;
 
 /// The game's functions and instance variables the commands need.
 struct Game {
@@ -45,6 +46,7 @@ struct Game {
     tile_is_solid: u32,
     item_name: Option<u32>,
     class_name: Option<u32>,
+    craftable_class: Option<u32>,
 }
 
 impl Game {
@@ -59,7 +61,29 @@ impl Game {
             tile_is_solid: need("_Z11tileIsSolidP4Tile")?,
             item_name: app_base.map(|base| base + crate::items::NAME_FUNCS[0]),
             class_name: export("NSStringFromClass"),
+            craftable_class: export("OBJC_CLASS_$_CraftableItemObject"),
         })
+    }
+}
+
+/// One thing a workbench makes: the game's `CraftableItem` (`ii[8i][8i]iiiSSi[8i]`), word by word.
+struct Recipe(Vec<u32>);
+
+impl Recipe {
+    const WORDS: u32 = 31;
+    const LEVELS: u32 = 6;
+    const MOST: u32 = 64;
+
+    fn makes(&self) -> (u32, u32) {
+        (self.0[0], self.0[1])
+    }
+
+    fn seconds(&self) -> u32 {
+        self.0[19]
+    }
+
+    fn needs(&self) -> Vec<(u32, u32)> {
+        (0..8).map(|i| (self.0[2 + i], self.0[10 + i])).filter(|(item, count)| *item != 0 && *count != 0).collect()
     }
 }
 
@@ -160,6 +184,7 @@ impl Scene<'_> {
             "idle": actions == 0 && !busy,
             "queued_actions": actions,
             "asleep": self.flag(blockhead, "asleep"),
+            "crafting": self.flag(blockhead, "isCraftingAtAnyWorkbench"),
             "game_paused": self.flag(blockhead, "paused"),
             "holding": self.item_name(held).unwrap_or("nothing".to_string()),
             "selected_slot": self.objc.send(self.c, blockhead, "selectedToolIndex", &[]),
@@ -265,18 +290,44 @@ impl Scene<'_> {
         })
     }
 
-    fn inventory(&mut self, blockhead: u32) -> Value {
-        let slots = self.objc.send(self.c, blockhead, "inventoryItems", &[]);
+    fn stacks(&mut self, slots: u32) -> Vec<Value> {
         let mut filled = Vec::new();
         for (slot, stack) in self.array(slots).into_iter().enumerate() {
             let items = self.array(stack);
             if let Some(first) = items.first() {
                 let item = self.objc.send(self.c, *first, "itemType", &[]);
                 let name = self.item_name(item).unwrap_or(format!("item {item}"));
-                filled.push(json!({ "slot": slot, "item": name, "item_id": item, "count": items.len() }));
+                let mut told = json!({ "slot": slot, "item": name, "item_id": item, "count": items.len() });
+                let inside = self.objc.send(self.c, *first, "subItems", &[]);
+                if inside != 0 {
+                    told["inside"] = json!(self.stacks(inside));
+                    told["held_inside"] = json!(self.objc.send(self.c, *first, "selectedSubItemIndex", &[]) & 0xff);
+                }
+                filled.push(told);
             }
         }
-        json!({ "name": self.name(blockhead), "selected_slot": self.objc.send(self.c, blockhead, "selectedToolIndex", &[]), "slots": filled })
+        filled
+    }
+
+    fn hold_inside(&mut self, blockhead: u32, slot: u32, place: u32) -> Result<(), String> {
+        let slots = self.objc.send(self.c, blockhead, "inventoryItems", &[]);
+        let stack = self.array(slots).get(slot as usize).copied().unwrap_or(0);
+        let container = self.array(stack).first().copied().unwrap_or(0);
+        let inside = if container == 0 { 0 } else { self.objc.send(self.c, container, "subItems", &[]) };
+        if inside == 0 || place >= self.objc.send(self.c, inside, "count", &[]) {
+            return Err(format!("slot {slot} holds no basket with a place {place} (see inventory)"));
+        }
+        self.objc.send(self.c, container, "setSelectedSubItemIndex:", &[place]);
+        Ok(())
+    }
+
+    fn inventory(&mut self, blockhead: u32) -> Value {
+        let slots = self.objc.send(self.c, blockhead, "inventoryItems", &[]);
+        json!({
+            "name": self.name(blockhead),
+            "selected_slot": self.objc.send(self.c, blockhead, "selectedToolIndex", &[]),
+            "slots": self.stacks(slots),
+        })
     }
 
     fn with_scratch<T>(&mut self, len: u32, f: impl FnOnce(&mut Self, u32) -> T) -> T {
@@ -304,6 +355,7 @@ impl Scene<'_> {
             MOVE => "walk".to_string(),
             DIG => "dig or harvest".to_string(),
             PLACE => "place the held block".to_string(),
+            PUT_DOWN => "put the held item down".to_string(),
             other => format!("interaction {other}"),
         };
         let waiting = self.objc.send(self.c, blockhead, "actionCount", &[]);
@@ -342,6 +394,96 @@ impl Scene<'_> {
         Ok(json!({ "used": self.item_name(held).unwrap_or(format!("item {held}")), "left": after }))
     }
 
+    fn workbench(&mut self, x: i32, y: i32) -> Result<u32, String> {
+        let dynamic_world = self.dynamic_world();
+        match self.objc.send(self.c, dynamic_world, "workbenchAtPos:", &[x as u32, y as u32]) {
+            0 => Err(format!("there is no workbench at x={x} y={y}")),
+            workbench => Ok(workbench),
+        }
+    }
+
+    fn recipe_list(&mut self, workbench: u32) -> Vec<Recipe> {
+        let level = self.objc.send(self.c, workbench, "level", &[]).min(Recipe::LEVELS - 1);
+        let count = self.objc.send(self.c, workbench, "numberOfCraftableItemsUpToCurrentLevel", &[]).min(Recipe::MOST);
+        let levels = self.objc.send(self.c, workbench, "craftableItems", &[]);
+        let mut list = Vec::new();
+        for of_level in 0..=level {
+            let mut at = self.word(levels + 4 * of_level);
+            while at != 0 && self.word(at) != 0 && (list.len() as u32) < count {
+                list.push(Recipe((0..Recipe::WORDS).map(|w| self.word(at + 4 * w)).collect()));
+                at += 4 * Recipe::WORDS;
+            }
+        }
+        list
+    }
+
+    fn carried(&mut self, blockhead: u32, item: u32) -> u32 {
+        self.objc.send(self.c, blockhead, "countOfInventoryItemsOfType:includeActions:", &[item, 0])
+    }
+
+    fn made(&mut self, workbench: u32, item: u32) -> String {
+        match self.item_name(item) {
+            Some(name) if name != "unknown" => name,
+            _ => {
+                let upgrade = self.objc.send(self.c, workbench, "upgradeName", &[]);
+                format!("upgrade of this workbench: {}", self.objc.string(self.c, upgrade).to_lowercase())
+            }
+        }
+    }
+
+    fn recipe(&mut self, blockhead: u32, workbench: u32, number: usize, recipe: &Recipe) -> Value {
+        let (item, count) = recipe.makes();
+        let mut needs = Vec::new();
+        let mut enough = !recipe.needs().is_empty();
+        for (item, count) in recipe.needs() {
+            let have = self.carried(blockhead, item);
+            enough &= have >= count;
+            needs.push(json!({ "item": self.item_name(item).unwrap_or(format!("item {item}")), "count": count, "carried": have }));
+        }
+        let mut told = json!({
+            "item": number,
+            "makes": self.made(workbench, item),
+            "count": count,
+            "needs": needs,
+            "seconds": recipe.seconds(),
+            "can_craft": enough,
+        });
+        if recipe.needs().is_empty() {
+            told["note"] = json!("bought in the game's shop, not crafted");
+        }
+        told
+    }
+
+    fn recipes(&mut self, blockhead: u32, x: i32, y: i32) -> Result<Value, String> {
+        let workbench = self.workbench(x, y)?;
+        let title = self.objc.send(self.c, workbench, "title", &[]);
+        let list = self.recipe_list(workbench);
+        Ok(json!({
+            "workbench": self.objc.string(self.c, title).to_lowercase(),
+            "level": self.objc.send(self.c, workbench, "level", &[]),
+            "recipes": list.iter().enumerate().map(|(i, r)| self.recipe(blockhead, workbench, i, r)).collect::<Vec<_>>(),
+        }))
+    }
+
+    fn craft(&mut self, blockhead: u32, x: i32, y: i32, item: u32, count: u32) -> Result<Value, String> {
+        let workbench = self.workbench(x, y)?;
+        let list = self.recipe_list(workbench);
+        let recipe = list
+            .get(item as usize)
+            .ok_or(format!("this workbench makes {} things, numbered from 0: there is no item {item}", list.len()))?;
+        let told = self.recipe(blockhead, workbench, item as usize, recipe);
+        if told["can_craft"] != true {
+            return Err(format!("the blockhead does not carry what this needs: {}", told["needs"]));
+        }
+        let class = self.game.craftable_class.ok_or("this build of the game has no CraftableItemObject")?;
+        let object = self.objc.send(self.c, class, "alloc", &[]);
+        let object = self.objc.send(self.c, object, "initWithCraftableItem:", &recipe.0);
+        let args = [object, workbench, blockhead, count];
+        self.objc.send(self.c, self.world, "craftItem:atWorkbench:withBlockhead:count:", &args);
+        self.objc.send(self.c, object, "release", &[]);
+        Ok(json!({ "crafting": told["makes"], "times": count, "status": self.status(blockhead) }))
+    }
+
     fn sleep(&mut self, blockhead: u32) -> Result<Value, String> {
         if !self.flag(blockhead, "asleep") {
             if !self.flag(blockhead, "canSleepOnSpot") {
@@ -368,7 +510,10 @@ impl Scene<'_> {
             Command::Inventory { .. } => Ok(self.inventory(blockhead)),
             Command::Go { x, y, .. } => self.go(blockhead, *x, *y),
             Command::Act { x, y, .. } => self.act(blockhead, *x, *y),
-            Command::Select { slot, .. } => {
+            Command::Select { slot, inside, .. } => {
+                if let Some(place) = inside {
+                    self.hold_inside(blockhead, *slot, *place)?;
+                }
                 self.objc.send(self.c, blockhead, "setSelectedToolIndex:", &[*slot]);
                 Ok(self.status(blockhead))
             }
@@ -378,6 +523,13 @@ impl Scene<'_> {
                 Ok(self.status(blockhead))
             }
             Command::Sleep { .. } => self.sleep(blockhead),
+            Command::Close { .. } => {
+                let ui = self.objc.send(self.c, self.world, "uiManager", &[]);
+                self.objc.send(self.c, ui, "hideAnyHideableUI", &[]);
+                Ok(self.status(blockhead))
+            }
+            Command::Recipes { x, y, .. } => self.recipes(blockhead, *x, *y),
+            Command::Craft { x, y, item, count, .. } => self.craft(blockhead, *x, *y, *item, *count),
             Command::Wake { .. } => {
                 self.objc.send(self.c, blockhead, "wakeUp", &[]);
                 Ok(self.status(blockhead))

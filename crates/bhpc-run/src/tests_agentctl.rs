@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::agentctl::{port_from_args, Client, Command, Inbox, Report, Server, Session, DEFAULT_PORT, MAX_RADIUS};
+use crate::agentctl::{
+    port_from_args, Client, Command, Inbox, Report, Server, Session, DEFAULT_PORT, MAX_CRAFT_COUNT, MAX_RADIUS,
+};
 
 /// A stand-in for the game: answers the commands of a [`Server`] from a thread, as the frame hook does.
 pub(crate) struct FakeGame {
@@ -56,10 +58,12 @@ impl FakeGame {
             }),
             Command::Inventory { .. } => json!({ "slots": [] }),
             Command::Go { x, y, .. } | Command::Act { x, y, .. } => json!({ "queued": true, "x": x, "y": y }),
-            Command::Select { slot, .. } => json!({ "selected_slot": slot }),
+            Command::Select { slot, inside, .. } => json!({ "selected_slot": slot, "inside": inside }),
             Command::Use { .. } | Command::Stop { .. } | Command::Wake { .. } => json!({ "idle": true }),
             Command::Sleep { .. } => json!({ "asleep": true }),
-            Command::Follow { .. } | Command::Resume { .. } => json!({ "game_paused": false }),
+            Command::Follow { .. } | Command::Resume { .. } | Command::Close { .. } => json!({ "game_paused": false }),
+            Command::Recipes { x, .. } => json!({ "workbench": "portal", "recipes": [], "x": x }),
+            Command::Craft { item, count, .. } => json!({ "crafting": format!("item {item}"), "times": count }),
         })
     }
 }
@@ -110,13 +114,17 @@ fn commands_survive_the_trip_through_json() {
         Command::Inventory { who: who.clone() },
         Command::Go { who: None, x: 11325, y: 521 },
         Command::Act { who: who.clone(), x: -3, y: 4 },
-        Command::Select { who: who.clone(), slot: 2 },
+        Command::Select { who: who.clone(), slot: 2, inside: None },
+        Command::Select { who: None, slot: 3, inside: Some(1) },
         Command::Use { who: who.clone() },
         Command::Stop { who: who.clone() },
         Command::Sleep { who: who.clone() },
         Command::Wake { who: None },
         Command::Follow { who: who.clone() },
         Command::Resume { who: None },
+        Command::Close { who: who.clone() },
+        Command::Recipes { who: None, x: 5, y: 6 },
+        Command::Craft { who: who.clone(), x: 5, y: 6, item: 2, count: 4 },
     ];
     for command in all {
         let json = command.to_json();
@@ -134,6 +142,19 @@ fn bad_requests_say_what_is_wrong() {
     assert!(err(json!({ "cmd": "go", "x": 1.5, "y": 2 })).contains("whole number \"x\""));
     assert!(err(json!({ "cmd": "go", "x": 5_000_000_000_i64, "y": 2 })).contains("\"x\""));
     assert!(err(json!({ "cmd": "select", "slot": -1 })).contains("\"slot\""));
+    assert!(err(json!({ "cmd": "craft", "x": 1, "y": 2 })).contains("\"item\""));
+    assert!(err(json!({ "cmd": "recipes", "x": 1 })).contains("\"y\""));
+}
+
+#[test]
+fn craft_counts_and_basket_places_have_limits() {
+    let craft = |v: Value| Command::from_json(&v).unwrap();
+    let one = craft(json!({ "cmd": "craft", "x": 1, "y": 2, "item": 0 }));
+    assert_eq!(one, Command::Craft { who: None, x: 1, y: 2, item: 0, count: 1 });
+    let many = craft(json!({ "cmd": "craft", "x": 1, "y": 2, "item": 0, "count": 5000 }));
+    assert_eq!(many, Command::Craft { who: None, x: 1, y: 2, item: 0, count: MAX_CRAFT_COUNT });
+    let far = craft(json!({ "cmd": "select", "slot": 3, "inside": 9000 }));
+    assert_eq!(far, Command::Select { who: None, slot: 3, inside: Some(255) });
 }
 
 #[test]

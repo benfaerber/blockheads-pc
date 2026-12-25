@@ -12,77 +12,105 @@ const INSTRUCTIONS: &str = "Steers blockheads in a running game of The Blockhead
 switched on). The world is a grid of tiles: x grows to the right, y grows upward. A blockhead stands in the tile at \
 its x/y; the ground is the tile below. Use look to see the tiles around a blockhead, go to walk, act to do what a \
 tap on a tile does with the held item (dig a block, chop a tree, pick something up, place the held block), select to \
-hold another inventory item. Blockheads take time: pass wait_seconds to go and act, or call wait, then look again.";
+hold another inventory item. Workbenches make things: recipes lists what one makes and craft makes it. Blockheads take time: pass wait_seconds to \
+go and act, or call wait, then look again.";
 
 struct Tool {
     name: &'static str,
     about: &'static str,
     takes_tile: bool,
-    extra: Option<(&'static str, &'static str)>,
+    extra: &'static [(&'static str, &'static str)],
 }
 
-const TOOLS: [Tool; 14] = [
+const TOOLS: [Tool; 17] = [
     Tool {
         name: "blockheads",
         about: "List the blockheads that can be steered, with position and state.",
         takes_tile: false,
-        extra: None,
+        extra: &[],
     },
     Tool {
         name: "status",
         about: "Where a blockhead is, its health, hunger and energy, and whether it is busy.",
         takes_tile: false,
-        extra: None,
+        extra: &[],
     },
     Tool {
         name: "look",
         about: "A map of the tiles around a blockhead, one character per tile, with a legend and coordinates.",
         takes_tile: false,
-        extra: Some(("radius", "How many tiles to show in each direction (default 8).")),
+        extra: &[("radius", "How many tiles to show in each direction (default 8).")],
     },
-    Tool { name: "inventory", about: "What a blockhead carries, by inventory slot.", takes_tile: false, extra: None },
-    Tool { name: "go", about: "Walk to a tile (the game finds the path).", takes_tile: true, extra: None },
+    Tool { name: "inventory", about: "What a blockhead carries, by inventory slot.", takes_tile: false, extra: &[] },
+    Tool { name: "go", about: "Walk to a tile (the game finds the path).", takes_tile: true, extra: &[] },
     Tool {
         name: "act",
         about: "Do what a tap on a tile does with the held item: dig a block, chop a tree, pick fruit, place the held \
 block. The blockhead walks there first.",
         takes_tile: true,
-        extra: None,
+        extra: &[],
     },
     Tool {
         name: "select",
-        about: "Hold the item of an inventory slot (see inventory).",
+        about:
+            "Hold the item of an inventory slot (see inventory). What a blockhead digs up often lands in its basket.",
         takes_tile: false,
-        extra: Some(("slot", "The inventory slot, counted from 0.")),
+        extra: &[
+            ("slot", "The inventory slot, counted from 0."),
+            ("inside", "When that slot holds a basket: the place inside it whose item to hold, counted from 0."),
+        ],
     },
     Tool {
         name: "use",
         about: "Use the held item on the blockhead itself, such as eating the held food.",
         takes_tile: false,
-        extra: None,
+        extra: &[],
     },
-    Tool { name: "stop", about: "Drop everything the blockhead was told to do.", takes_tile: false, extra: None },
+    Tool { name: "stop", about: "Drop everything the blockhead was told to do.", takes_tile: false, extra: &[] },
     Tool {
         name: "sleep",
         about:
             "Lie down and sleep where the blockhead stands. A blockhead whose energy is near 0 barely moves until it \
                 has slept; it wakes up by itself when rested.",
         takes_tile: false,
-        extra: None,
+        extra: &[],
     },
-    Tool { name: "wake", about: "Wake a sleeping blockhead.", takes_tile: false, extra: None },
-    Tool { name: "follow", about: "Keep the game's camera on the blockhead.", takes_tile: false, extra: None },
+    Tool { name: "wake", about: "Wake a sleeping blockhead.", takes_tile: false, extra: &[] },
+    Tool { name: "follow", about: "Keep the game's camera on the blockhead.", takes_tile: false, extra: &[] },
     Tool {
         name: "resume",
         about: "Leave the game's pause menu. A status with game_paused true means nothing happens until this is sent.",
         takes_tile: false,
-        extra: None,
+        extra: &[],
+    },
+    Tool {
+        name: "close",
+        about: "Close the panels the game has open on the screen (the status panel that stays after a sleep).",
+        takes_tile: false,
+        extra: &[],
+    },
+    Tool {
+        name: "recipes",
+        about: "What the workbench at a tile makes (the portal is one too; look lists workbenches under objects): \
+each item with its number in the list, what it needs and whether the blockhead carries enough.",
+        takes_tile: true,
+        extra: &[],
+    },
+    Tool {
+        name: "craft",
+        about: "Make an item at the workbench at a tile. The blockhead walks there, and crafting takes a while: \
+check status and the inventory afterwards.",
+        takes_tile: true,
+        extra: &[
+            ("item", "The item's number in the list recipes printed."),
+            ("count", "How many times to make it (default 1)."),
+        ],
     },
     Tool {
         name: "wait",
         about: "Wait until the blockhead has nothing left to do, then report its status.",
         takes_tile: false,
-        extra: Some(("wait_seconds", "How long to wait at most (default 60).")),
+        extra: &[("wait_seconds", "How long to wait at most (default 60).")],
     },
 ];
 
@@ -99,9 +127,9 @@ impl Tool {
             properties["wait_seconds"] = whole("Wait up to this many seconds for the blockhead to finish.");
             required.extend(["x", "y"]);
         }
-        if let Some((name, about)) = self.extra {
-            properties[name] = whole(about);
-            required.extend((name == "slot").then_some(name));
+        for (name, about) in self.extra {
+            properties[*name] = whole(about);
+            required.extend(["slot", "item"].contains(name).then_some(*name));
         }
         json!({
             "name": self.name,

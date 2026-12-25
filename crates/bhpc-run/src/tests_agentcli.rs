@@ -19,6 +19,10 @@ fn bad_command_lines_print_the_usage() {
         (&["go", "5"], "Y needs a whole number"),
         (&["go", "five", "6"], "X needs a whole number"),
         (&["select"], "SLOT needs a whole number"),
+        (&["select", "3", "top"], "INSIDE needs a whole number"),
+        (&["craft", "1", "2"], "ITEM needs a whole number"),
+        (&["craft", "1", "2", "0", "lots"], "COUNT needs a whole number"),
+        (&["recipes", "1"], "Y needs a whole number"),
         (&["look", "around"], "unexpected \"around\""),
         (&["fly"], "unknown command \"fly\""),
     ] {
@@ -39,6 +43,14 @@ fn commands_reach_the_game() {
     assert!(code == 0 && out.contains("\n    20 a@a\n") && out.contains("note: \"radius 3\""), "{out}");
     let (code, out, _) = run(&["--port", &port, "select", "2"], "");
     assert!(code == 0 && out.contains("\"selected_slot\": 2"), "{out}");
+    let (code, out, _) = run(&["--port", &port, "select", "3", "1"], "");
+    assert!(code == 0 && out.contains("\"inside\": 1"), "{out}");
+    let (code, out, _) = run(&["--port", &port, "recipes", "7", "8"], "");
+    assert!(code == 0 && out.contains("\"workbench\": \"portal\"") && out.contains("\"x\": 7"), "{out}");
+    let (code, out, _) = run(&["--port", &port, "craft", "7", "8", "2"], "");
+    assert!(code == 0 && out.contains("\"crafting\": \"item 2\"") && out.contains("\"times\": 1"), "{out}");
+    let (code, out, _) = run(&["--port", &port, "craft", "7", "8", "2", "6"], "");
+    assert!(code == 0 && out.contains("\"times\": 6"), "{out}");
     game.keep_busy(1);
     let (code, out, _) = run(&["--port", &port, "act", "3", "4", "--wait", "5"], "");
     assert!(code == 0 && out.contains("\"queued\": true") && out.contains("\"idle\": true"), "{out}");

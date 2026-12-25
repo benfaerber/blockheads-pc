@@ -18,6 +18,7 @@ use serde_json::{json, Map, Value};
 pub const DEFAULT_PORT: u16 = 47651;
 pub const DEFAULT_RADIUS: u32 = 8;
 pub const MAX_RADIUS: u32 = 24;
+pub const MAX_CRAFT_COUNT: u32 = 99;
 const MAX_WAIT: u64 = 600;
 
 /// The port of `--agent-port N`, else the default one.
@@ -35,13 +36,16 @@ pub enum Command {
     Inventory { who: Option<String> },
     Go { who: Option<String>, x: i32, y: i32 },
     Act { who: Option<String>, x: i32, y: i32 },
-    Select { who: Option<String>, slot: u32 },
+    Select { who: Option<String>, slot: u32, inside: Option<u32> },
     Use { who: Option<String> },
     Stop { who: Option<String> },
     Sleep { who: Option<String> },
     Wake { who: Option<String> },
     Follow { who: Option<String> },
     Resume { who: Option<String> },
+    Close { who: Option<String> },
+    Recipes { who: Option<String>, x: i32, y: i32 },
+    Craft { who: Option<String>, x: i32, y: i32, item: u32, count: u32 },
 }
 
 struct Fields<'a> {
@@ -57,6 +61,14 @@ impl Fields<'_> {
     fn number<T: TryFrom<i64>>(&self, key: &str) -> Result<T, String> {
         let n = self.object.get(key).and_then(Value::as_i64);
         n.and_then(|n| T::try_from(n).ok()).ok_or(format!("\"{}\" needs a whole number \"{key}\"", self.name))
+    }
+
+    fn inside(&self) -> Option<u32> {
+        self.object.get("inside").and_then(Value::as_u64).map(|place| place.min(u64::from(u8::MAX)) as u32)
+    }
+
+    fn count(&self) -> u32 {
+        self.object.get("count").and_then(Value::as_u64).unwrap_or(1).clamp(1, u64::from(MAX_CRAFT_COUNT)) as u32
     }
 
     fn radius(&self) -> u32 {
@@ -76,13 +88,22 @@ impl Command {
             "inventory" => Command::Inventory { who: f.who() },
             "go" => Command::Go { who: f.who(), x: f.number("x")?, y: f.number("y")? },
             "act" => Command::Act { who: f.who(), x: f.number("x")?, y: f.number("y")? },
-            "select" => Command::Select { who: f.who(), slot: f.number("slot")? },
+            "select" => Command::Select { who: f.who(), slot: f.number("slot")?, inside: f.inside() },
             "use" => Command::Use { who: f.who() },
             "stop" => Command::Stop { who: f.who() },
             "sleep" => Command::Sleep { who: f.who() },
             "wake" => Command::Wake { who: f.who() },
             "follow" => Command::Follow { who: f.who() },
             "resume" => Command::Resume { who: f.who() },
+            "close" => Command::Close { who: f.who() },
+            "recipes" => Command::Recipes { who: f.who(), x: f.number("x")?, y: f.number("y")? },
+            "craft" => Command::Craft {
+                who: f.who(),
+                x: f.number("x")?,
+                y: f.number("y")?,
+                item: f.number("item")?,
+                count: f.count(),
+            },
             other => return Err(format!("unknown command \"{other}\"")),
         })
     }
@@ -95,13 +116,21 @@ impl Command {
             Command::Inventory { who } => ("inventory", who, json!({})),
             Command::Go { who, x, y } => ("go", who, json!({ "x": x, "y": y })),
             Command::Act { who, x, y } => ("act", who, json!({ "x": x, "y": y })),
-            Command::Select { who, slot } => ("select", who, json!({ "slot": slot })),
+            Command::Select { who, slot, inside: None } => ("select", who, json!({ "slot": slot })),
+            Command::Select { who, slot, inside: Some(place) } => {
+                ("select", who, json!({ "slot": slot, "inside": place }))
+            }
             Command::Use { who } => ("use", who, json!({})),
             Command::Stop { who } => ("stop", who, json!({})),
             Command::Sleep { who } => ("sleep", who, json!({})),
             Command::Wake { who } => ("wake", who, json!({})),
             Command::Follow { who } => ("follow", who, json!({})),
             Command::Resume { who } => ("resume", who, json!({})),
+            Command::Close { who } => ("close", who, json!({})),
+            Command::Recipes { who, x, y } => ("recipes", who, json!({ "x": x, "y": y })),
+            Command::Craft { who, x, y, item, count } => {
+                ("craft", who, json!({ "x": x, "y": y, "item": item, "count": count }))
+            }
         };
         object["cmd"] = json!(name);
         if let Some(who) = who {
@@ -124,7 +153,10 @@ impl Command {
             | Command::Sleep { who }
             | Command::Wake { who }
             | Command::Follow { who }
-            | Command::Resume { who } => who.as_deref(),
+            | Command::Resume { who }
+            | Command::Close { who }
+            | Command::Recipes { who, .. }
+            | Command::Craft { who, .. } => who.as_deref(),
         }
     }
 }

@@ -14,13 +14,16 @@ pub const USAGE: &str = "usage: bhpc-run agent [--port N] [--blockhead NAME] COM
   inventory               what a blockhead carries
   go X Y [--wait [S]]     walk to a tile
   act X Y [--wait [S]]    do what a tap on that tile does with the held item (dig, chop, pick, place)
-  select SLOT             hold the item of an inventory slot
+  select SLOT [INSIDE]    hold the item of an inventory slot, or of a place inside the basket in that slot
   use                     use the held item on the blockhead itself (eat the held food)
   stop                    drop everything the blockhead was told to do
   sleep                   lie down and sleep where the blockhead stands (it wakes up rested)
   wake                    wake a sleeping blockhead
   follow                  keep the game's camera on the blockhead
   resume                  leave the game's pause menu
+  close                   close the panels the game has open on the screen
+  recipes X Y             what the workbench (or portal) at that tile makes, and what each item needs
+  craft X Y ITEM [COUNT]  make an item of that list at the workbench (the blockhead walks there first)
   wait [--wait S]         wait until the blockhead has nothing left to do
   mcp                     serve these commands as MCP tools on stdin/stdout
 The game must run with \"AI control\" switched on (bhpc-run --agent).";
@@ -78,12 +81,23 @@ impl Cli {
         let verb = plain.left.next().ok_or("no command given")?;
         request["cmd"] = json!(verb);
         match verb.as_str() {
-            "go" | "act" => {
+            "go" | "act" | "recipes" | "craft" => {
                 request["x"] = json!(plain.number::<i32>("X")?);
                 request["y"] = json!(plain.number::<i32>("Y")?);
             }
-            "select" => request["slot"] = json!(plain.number::<u32>("SLOT")?),
+            "select" => {
+                request["slot"] = json!(plain.number::<u32>("SLOT")?);
+                if !plain.left.as_slice().is_empty() {
+                    request["inside"] = json!(plain.number::<u32>("INSIDE")?);
+                }
+            }
             _ => {}
+        }
+        if verb == "craft" {
+            request["item"] = json!(plain.number::<u32>("ITEM")?);
+            if !plain.left.as_slice().is_empty() {
+                request["count"] = json!(plain.number::<u32>("COUNT")?);
+            }
         }
         if let Some(extra) = plain.left.next() {
             return Err(format!("unexpected \"{extra}\""));

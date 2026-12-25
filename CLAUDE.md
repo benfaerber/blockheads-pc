@@ -250,6 +250,12 @@ Umbrella rules: `../AGENTS.md`.
   `currentInteractionTypeForTile:...` chose). `-[World queueBlockheadAIActionToTile:...]` is the game's own idle AI:
   called from the host it queued nothing (its `isAI` actions were refused for the player's blockhead).
 - Try it headless: start a scratch world with `--agent --agent-port N`, then `bhpc-run agent --port N look`.
+- Crafting: a workbench's `craftableItems` is one array of `CraftableItem` (`ii[8i][8i]iiiSSi[8i]`, 124 bytes: item,
+  count, 8 source items, 8 source counts, ..., seconds at word 19) per level, each ended by a zero item;
+  `numberOfCraftableItemsUpToCurrentLevel` is the total. `craft` wraps one in a `CraftableItemObject` and calls
+  `-[World craftItem:atWorkbench:withBlockhead:count:]`, which walks the blockhead there and shows the progress panel
+  like the game's own menu. Baskets are `InventoryItem.subItems`; `countOfInventoryItemsOfType:includeActions:` counts
+  through them. `-[UIManager hideAnyHideableUI]` closes panels (`close`).
 - The game opens its pause menu after less than a minute without touches (`World.pauseIdleTimer`); agent commands are
   not touches, so `Agent::frame` calls `resetPauseIdleTimer` every 120 frames. `Blockhead.paused` is true in that menu
   (`game_paused` in `status`); `pauseResumeButtonTapped` leaves it.
