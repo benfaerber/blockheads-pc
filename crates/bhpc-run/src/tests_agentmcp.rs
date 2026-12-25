@@ -53,6 +53,7 @@ fn the_handshake_lists_the_tools() {
         "close",
         "recipes",
         "craft",
+        "fuel",
         "chest",
         "put",
         "take",

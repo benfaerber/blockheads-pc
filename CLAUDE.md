@@ -283,6 +283,10 @@ Umbrella rules: `../AGENTS.md`.
   `GROWING` in `agent.rs`; read from each class's `objectType` method); trees and plants sit at the tile they grow
   from. `freeblockCreationItemType` is the item a placed thing gives back. Clothing is put on by
   `useCurrentItemIfPossible` (the Wear button calls it), which moves it into slot 0's sub items.
+- Fuel: `-[Workbench requiresFuel]`, `fuelCount` (the panel stops at 10), `fuelItems`/`fuelItemCount` (an int
+  array). The panel's buttons (`-[AddFuelUI fuelButton:]`) call `addToFuelForItem:` and the blockhead's
+  `subtractItemsFromInventoryOfType:count:`; `fuel` does the same. An empty burner leaves the craft waiting
+  (`crafting` stays true) with the notice "... IS OUT OF FUEL.".
 - Time crystals are no inventory item: `[[CrystalManager instance] amount]` is the count on the screen, and
   `-[World craftItem:atWorkbench:withBlockhead:count:]` takes a recipe's crystals from it by itself.
 - What the screen tells a player: `-[World currentTipText]` is the line at the top (`[TipManager instance]`'s

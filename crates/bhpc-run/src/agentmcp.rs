@@ -23,7 +23,7 @@ struct Tool {
     extra: &'static [(&'static str, &'static str)],
 }
 
-const TOOLS: [Tool; 23] = [
+const TOOLS: [Tool; 24] = [
     Tool {
         name: "blockheads",
         about: "List the blockheads that can be steered, with position and state.",
@@ -120,7 +120,8 @@ moves to inventory slot 0, the clothing slot).",
         name: "recipes",
         about: "What the workbench at a tile makes (the portal is one too; look lists workbenches under objects): \
 each item with its number in the list, what it needs and whether the blockhead carries enough. Time crystals are not \
-carried: a recipe that needs them is paid from the count that status gives as time_crystals.",
+carried: a recipe that needs them is paid from the count that status gives as time_crystals. A furnace, kiln or other \
+burner also tells its fuel: how much is left (crafting stops at 0) and the things it burns, each with its number.",
         takes_tile: true,
         extra: &[],
     },
@@ -132,6 +133,16 @@ check status and the inventory afterwards.",
         extra: &[
             ("item", "The item's number in the list recipes printed."),
             ("count", "How many times to make it (default 1)."),
+        ],
+    },
+    Tool {
+        name: "fuel",
+        about: "Feed the furnace, kiln or other burner at a tile from the inventory. The blockhead must stand next to \
+it. A burner holds at most 10 fuel.",
+        takes_tile: true,
+        extra: &[
+            ("item", "The fuel's number in the burns list that recipes printed under fuel."),
+            ("count", "How many to put in (default 1)."),
         ],
     },
     Tool {

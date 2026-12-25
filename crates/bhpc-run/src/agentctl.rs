@@ -48,6 +48,7 @@ pub enum Command {
     Close { who: Option<String> },
     Recipes { who: Option<String>, x: i32, y: i32 },
     Craft { who: Option<String>, x: i32, y: i32, item: u32, count: u32 },
+    Fuel { who: Option<String>, x: i32, y: i32, item: u32, count: u32 },
     Chest { who: Option<String>, at: Option<(i32, i32)> },
     Put { who: Option<String>, slot: u32, inside: Option<u32>, count: Option<u32> },
     Take { who: Option<String>, slot: u32, count: Option<u32> },
@@ -119,6 +120,13 @@ impl Command {
                 item: f.number("item")?,
                 count: f.amount().unwrap_or(1),
             },
+            "fuel" => Command::Fuel {
+                who: f.who(),
+                x: f.number("x")?,
+                y: f.number("y")?,
+                item: f.number("item")?,
+                count: f.amount().unwrap_or(1),
+            },
             "chest" => Command::Chest { who: f.who(), at: f.tile()? },
             "put" => Command::Put { who: f.who(), slot: f.number("slot")?, inside: f.inside(), count: f.amount() },
             "take" => Command::Take { who: f.who(), slot: f.number("slot")?, count: f.amount() },
@@ -151,6 +159,9 @@ impl Command {
             Command::Recipes { who, x, y } => ("recipes", who, json!({ "x": x, "y": y })),
             Command::Craft { who, x, y, item, count } => {
                 ("craft", who, json!({ "x": x, "y": y, "item": item, "count": count }))
+            }
+            Command::Fuel { who, x, y, item, count } => {
+                ("fuel", who, json!({ "x": x, "y": y, "item": item, "count": count }))
             }
             Command::Chest { who, at: None } => ("chest", who, json!({})),
             Command::Chest { who, at: Some((x, y)) } => ("chest", who, json!({ "x": x, "y": y })),
@@ -189,6 +200,7 @@ impl Command {
             | Command::Close { who }
             | Command::Recipes { who, .. }
             | Command::Craft { who, .. }
+            | Command::Fuel { who, .. }
             | Command::Chest { who, .. }
             | Command::Put { who, .. }
             | Command::Take { who, .. }

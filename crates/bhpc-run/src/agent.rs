@@ -99,6 +99,9 @@ const GROWING: [(u32, &str); 21] = [
     (61, "wheat"),
     (62, "tomato"),
 ];
+/// The most fuel the game's fuel panel lets a workbench hold, and how near the blockhead must be to feed it.
+const FUEL_FULL: u32 = 10;
+const FUEL_REACH: i32 = 2;
 /// How far from the named tile `attack` still finds its animal: they do not stand still.
 const ATTACK_REACH: i32 = 8;
 /// The chest type of the portal chest, whose things live on the game's servers, and the game's "no slot" (-1).
@@ -754,6 +757,65 @@ impl Scene<'_> {
         told
     }
 
+    fn int_list(&mut self, object: u32, list: &str, length: &str) -> Vec<u32> {
+        let count = self.objc.send(self.c, object, length, &[]).min(32);
+        let at = self.objc.send(self.c, object, list, &[]);
+        (0..count).map(|i| self.word(at + 4 * i)).collect()
+    }
+
+    /// What the workbench burns: nothing is told for one that needs no fuel.
+    fn fuel(&mut self, blockhead: u32, workbench: u32) -> Option<Value> {
+        if !self.flag(workbench, "requiresFuel") {
+            return None;
+        }
+        let mut burns = Vec::new();
+        for (number, item) in self.int_list(workbench, "fuelItems", "fuelItemCount").into_iter().enumerate() {
+            let carried = self.carried(blockhead, item);
+            burns.push(json!({ "item": number, "burns": self.item_name(item).unwrap_or(format!("item {item}")), "carried": carried }));
+        }
+        Some(json!({ "left": self.objc.send(self.c, workbench, "fuelCount", &[]), "most": FUEL_FULL, "burns": burns }))
+    }
+
+    /// The electricity a workbench that runs on it can draw now: nothing is told for the others.
+    fn electricity(&mut self, workbench: u32) -> Option<Value> {
+        self.flag(workbench, "requiresElectricty")
+            .then(|| json!({ "available": self.objc.send(self.c, workbench, "availableElectricity", &[]) & 0xffff }))
+    }
+
+    /// What the buttons of the game's fuel panel do, which shows once the blockhead stands at the workbench.
+    fn add_fuel(&mut self, blockhead: u32, x: i32, y: i32, fuel: u32, count: u32) -> Result<Value, String> {
+        let workbench = self.workbench(x, y)?;
+        let title = self.objc.send(self.c, workbench, "title", &[]);
+        let title = self.objc.string(self.c, title).to_lowercase();
+        if !self.flag(workbench, "requiresFuel") {
+            return Err(format!("the {title} burns no fuel"));
+        }
+        let (bx, by) = self.pos(blockhead);
+        if (bx - x).abs() > FUEL_REACH || (by - y).abs() > FUEL_REACH {
+            return Err(format!("the blockhead is at x={bx} y={by}: walk to the {title} first"));
+        }
+        let burns = self.int_list(workbench, "fuelItems", "fuelItemCount");
+        let item = *burns
+            .get(fuel as usize)
+            .ok_or(format!("the {title} burns {} things, numbered from 0: there is no item {fuel}", burns.len()))?;
+        let name = self.item_name(item).unwrap_or(format!("item {item}"));
+        let mut added = 0;
+        while added < count
+            && self.objc.send(self.c, workbench, "fuelCount", &[]) < FUEL_FULL
+            && self.carried(blockhead, item) > 0
+        {
+            self.objc.send(self.c, workbench, "addToFuelForItem:", &[item]);
+            self.objc.send(self.c, blockhead, "subtractItemsFromInventoryOfType:count:", &[item, 1]);
+            added += 1;
+        }
+        let left = self.objc.send(self.c, workbench, "fuelCount", &[]);
+        match added {
+            0 if left >= FUEL_FULL => Err(format!("the {title} is full: it holds {left} fuel")),
+            0 => Err(format!("the blockhead carries no {name}")),
+            _ => Ok(json!({ "added": added, "fuel": name, "left": left, "most": FUEL_FULL })),
+        }
+    }
+
     fn recipes(&mut self, blockhead: u32, x: i32, y: i32) -> Result<Value, String> {
         let workbench = self.workbench(x, y)?;
         let title = self.objc.send(self.c, workbench, "title", &[]);
@@ -761,6 +823,8 @@ impl Scene<'_> {
         Ok(json!({
             "workbench": self.objc.string(self.c, title).to_lowercase(),
             "level": self.objc.send(self.c, workbench, "level", &[]),
+            "fuel": self.fuel(blockhead, workbench),
+            "electricity": self.electricity(workbench),
             "recipes": list.iter().enumerate().map(|(i, r)| self.recipe(blockhead, workbench, i, r)).collect::<Vec<_>>(),
         }))
     }
@@ -983,6 +1047,7 @@ impl Scene<'_> {
             }
             Command::Recipes { x, y, .. } => self.recipes(blockhead, *x, *y),
             Command::Craft { x, y, item, count, .. } => self.craft(blockhead, *x, *y, *item, *count),
+            Command::Fuel { x, y, item, count, .. } => self.add_fuel(blockhead, *x, *y, *item, *count),
             Command::Chest { at: Some((x, y)), .. } => {
                 let chest = self.chest_at(*x, *y)?;
                 Ok(self.chest(blockhead, chest))

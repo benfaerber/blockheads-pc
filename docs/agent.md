@@ -59,6 +59,12 @@ tree", "orange tree", ...) and `height`, each crop with its `kind` and whether i
 names a tree's tiles by what they give ("wood", "stick", the fruit). A tile of air that holds a ladder, a door, a
 window, a torch or lantern, a fire, an egg, a rail or another placed thing is named by it ("ladder (not solid)").
 `use` with a piece of clothing held puts it on (it moves to inventory slot 0).
+
+A furnace, kiln, campfire or other burner uses up fuel while it crafts; at 0 the craft stops and the game says
+"... IS OUT OF FUEL". `recipes` tells such a workbench's `fuel`: `left`, `most` (10) and `burns`, the things it
+takes with a number each and how many the blockhead carries. `fuel X Y ITEM [COUNT]` puts them in, as the buttons of
+the game's fuel panel do, when the blockhead stands within two tiles (one wood is 1 fuel, charcoal 2, coal 5 in a
+furnace). A workbench that runs on electricity tells `electricity.available` there.
 `status` also says `game_paused`: in the pause menu nothing that was queued happens until `resume`. While AI control
 is on, the game does not open that menu by itself after a while without touches.
 

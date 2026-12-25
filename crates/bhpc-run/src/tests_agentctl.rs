@@ -69,6 +69,7 @@ impl FakeGame {
             Command::Follow { .. } | Command::Resume { .. } | Command::Close { .. } => json!({ "game_paused": false }),
             Command::Recipes { x, .. } => json!({ "workbench": "portal", "recipes": [], "x": x }),
             Command::Craft { item, count, .. } => json!({ "crafting": format!("item {item}"), "times": count }),
+            Command::Fuel { item, count, .. } => json!({ "added": count, "fuel": format!("item {item}") }),
             Command::Chest { at, .. } => json!({ "chest": "chest", "at": format!("{at:?}"), "contents": [] }),
             Command::Put { slot, inside, count, .. } => json!({ "put": format!("{slot} {inside:?} {count:?}") }),
             Command::Take { slot, count, .. } => json!({ "took": format!("{slot} {count:?}") }),
@@ -136,6 +137,7 @@ fn commands_survive_the_trip_through_json() {
         Command::Close { who: who.clone() },
         Command::Recipes { who: None, x: 5, y: 6 },
         Command::Craft { who: who.clone(), x: 5, y: 6, item: 2, count: 4 },
+        Command::Fuel { who: None, x: 5, y: 6, item: 1, count: 3 },
         Command::Chest { who: who.clone(), at: None },
         Command::Chest { who: None, at: Some((5, -6)) },
         Command::Put { who: who.clone(), slot: 4, inside: None, count: None },
@@ -176,6 +178,8 @@ fn craft_counts_and_basket_places_have_limits() {
     assert_eq!(one, Command::Craft { who: None, x: 1, y: 2, item: 0, count: 1 });
     let many = craft(json!({ "cmd": "craft", "x": 1, "y": 2, "item": 0, "count": 5000 }));
     assert_eq!(many, Command::Craft { who: None, x: 1, y: 2, item: 0, count: MAX_COUNT });
+    let fed = craft(json!({ "cmd": "fuel", "x": 1, "y": 2, "item": 2 }));
+    assert_eq!(fed, Command::Fuel { who: None, x: 1, y: 2, item: 2, count: 1 });
     let far = craft(json!({ "cmd": "select", "slot": 3, "inside": 9000 }));
     assert_eq!(far, Command::Select { who: None, slot: 3, inside: Some(255) });
     let all = craft(json!({ "cmd": "put", "slot": 2 }));

@@ -26,6 +26,8 @@ pub const USAGE: &str = "usage: bhpc-run agent [--port N] [--blockhead NAME] COM
   close                   close the panels the game has open on the screen
   recipes X Y             what the workbench (or portal) at that tile makes, and what each item needs
   craft X Y ITEM [COUNT]  make an item of that list at the workbench (the blockhead walks there first)
+  fuel X Y ITEM [COUNT]   feed the furnace, kiln or other burner next to the blockhead: ITEM is a number of the
+                          burns list that recipes prints under fuel
   chest [X Y]             what is in the chest at that tile, or in the chest the blockhead has open
   put SLOT [COUNT] [--inside PLACE]
                           move items of an inventory slot (or of a place in its basket) into the open chest
@@ -97,7 +99,7 @@ impl Cli {
         let verb = plain.left.next().ok_or("no command given")?;
         request["cmd"] = json!(verb);
         match verb.as_str() {
-            "go" | "act" | "remove" | "attack" | "recipes" | "craft" => {
+            "go" | "act" | "remove" | "attack" | "recipes" | "craft" | "fuel" => {
                 request["x"] = json!(plain.number::<i32>("X")?);
                 request["y"] = json!(plain.number::<i32>("Y")?);
             }
@@ -116,10 +118,10 @@ impl Cli {
             "put" | "take" | "drop" => request["slot"] = json!(plain.number::<u32>("SLOT")?),
             _ => {}
         }
-        if verb == "craft" {
+        if ["craft", "fuel"].contains(&verb.as_str()) {
             request["item"] = json!(plain.number::<u32>("ITEM")?);
         }
-        if ["craft", "put", "take", "drop"].contains(&verb.as_str()) {
+        if ["craft", "fuel", "put", "take", "drop"].contains(&verb.as_str()) {
             if let Some(count) = plain.optional::<u32>("COUNT")? {
                 request["count"] = json!(count);
             }
