@@ -39,6 +39,10 @@ A blockhead gets tired: every dig, chop and placed block costs energy, and one w
 barely moves until it has slept. `sleep` works once the blockhead is tired (it was refused at energy 0.70 and
 accepted at 0.59) and stands on the ground; the blockhead wakes up by itself when rested. Left alone at energy 0 it
 lies down by itself.
+`status` also gives what a player reads off the screen: `notice` is the message the game shows at the top about the
+blockhead ("... is moving slowly because he can't see", null when there is none), `light` is how much light the
+blockhead stands in (0 to 1; in the dark it moves and works slowly) and `time_of_day` is the game's
+`timeOfDayFraction`.
 `status` also says `game_paused`: in the pause menu nothing that was queued happens until `resume`. While AI control
 is on, the game does not open that menu by itself after a while without touches.
 

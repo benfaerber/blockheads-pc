@@ -32,7 +32,7 @@ const TOOLS: [Tool; 20] = [
     },
     Tool {
         name: "status",
-        about: "Where a blockhead is, its health, hunger and energy, and whether it is busy.",
+        about: "Where a blockhead is, its health, hunger and energy, whether it is busy, how much light it has, the time of day and the message the game shows about it.",
         takes_tile: false,
         extra: &[],
     },
