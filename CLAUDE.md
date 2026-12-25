@@ -271,6 +271,10 @@ Umbrella rules: `../AGENTS.md`.
 - Remove (the menu's button, `-[World removeDynamicObjectTappedAtDynamicObject:withBlockhead:]`) is a queued dig
   (interaction 1) that names the object in `interactionObjectID`; boats, train cars, signs and paintings have numbers
   of their own there (18, 22, 23, 7), which `remove` does not use yet.
+- A tap on an animal queues `-[Blockhead goalInteractionForNPCChaseForNPC:withItemType:]`'s interaction (10 = strike)
+  at the animal's tile with its `uniqueID` as `interactionObjectID`; the blockhead then follows it, also up a tree.
+  `-[NPC healthFraction]` is its health. `dropInventoryItemsAtIndex:subIndex:count:ignoreFreeblocks:` needs the last
+  argument set, or the blockhead picks the items up again at once.
 - Time crystals are no inventory item: `[[CrystalManager instance] amount]` is the count on the screen, and
   `-[World craftItem:atWorkbench:withBlockhead:count:]` takes a recipe's crystals from it by itself.
 - What the screen tells a player: `-[World currentTipText]` is the line at the top (`[TipManager instance]`'s

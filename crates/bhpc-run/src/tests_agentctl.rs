@@ -57,7 +57,10 @@ impl FakeGame {
                 "objects": [{ "kind": "Chest", "x": 9, "y": 20 }],
             }),
             Command::Inventory { .. } => json!({ "slots": [] }),
-            Command::Go { x, y, .. } | Command::Act { x, y, .. } | Command::Remove { x, y, .. } => {
+            Command::Go { x, y, .. }
+            | Command::Act { x, y, .. }
+            | Command::Remove { x, y, .. }
+            | Command::Attack { x, y, .. } => {
                 json!({ "queued": true, "x": x, "y": y })
             }
             Command::Select { slot, inside, .. } => json!({ "selected_slot": slot, "inside": inside }),
@@ -69,6 +72,7 @@ impl FakeGame {
             Command::Chest { at, .. } => json!({ "chest": "chest", "at": format!("{at:?}"), "contents": [] }),
             Command::Put { slot, inside, count, .. } => json!({ "put": format!("{slot} {inside:?} {count:?}") }),
             Command::Take { slot, count, .. } => json!({ "took": format!("{slot} {count:?}") }),
+            Command::Drop { slot, inside, count, .. } => json!({ "dropped": format!("{slot} {inside:?} {count:?}") }),
         })
     }
 }
@@ -120,6 +124,7 @@ fn commands_survive_the_trip_through_json() {
         Command::Go { who: None, x: 11325, y: 521 },
         Command::Act { who: who.clone(), x: -3, y: 4 },
         Command::Remove { who: who.clone(), x: 7, y: -2 },
+        Command::Attack { who: None, x: 8, y: 9 },
         Command::Select { who: who.clone(), slot: 2, inside: None },
         Command::Select { who: None, slot: 3, inside: Some(1) },
         Command::Use { who: who.clone() },
@@ -137,6 +142,8 @@ fn commands_survive_the_trip_through_json() {
         Command::Put { who: None, slot: 3, inside: Some(1), count: Some(10) },
         Command::Take { who: None, slot: 0, count: None },
         Command::Take { who: who.clone(), slot: 15, count: Some(2) },
+        Command::Drop { who: None, slot: 6, inside: None, count: None },
+        Command::Drop { who: who.clone(), slot: 1, inside: Some(3), count: Some(2) },
     ];
     for command in all {
         let json = command.to_json();

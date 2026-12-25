@@ -15,6 +15,7 @@ pub const USAGE: &str = "usage: bhpc-run agent [--port N] [--blockhead NAME] COM
   go X Y [--wait [S]]     walk to a tile
   act X Y [--wait [S]]    do what a tap on that tile does with the held item (dig, chop, pick, place, open a chest)
   remove X Y [--wait [S]] take up what stands on that tile (a chest, a bench, a bed, a fire), as the game's Remove button does
+  attack X Y [--wait [S]] go after the animal at or near that tile with the held item and strike it once
   select SLOT [INSIDE]    hold the item of an inventory slot, or of a place inside the basket in that slot
   use                     use the held item on the blockhead itself (eat the held food)
   stop                    drop everything the blockhead was told to do
@@ -29,6 +30,8 @@ pub const USAGE: &str = "usage: bhpc-run agent [--port N] [--blockhead NAME] COM
   put SLOT [COUNT] [--inside PLACE]
                           move items of an inventory slot (or of a place in its basket) into the open chest
   take SLOT [COUNT]       move items of a slot of the open chest into the inventory
+  drop SLOT [COUNT] [--inside PLACE]
+                          drop items of an inventory slot (or of a place in its basket) on the ground
   wait [--wait S]         wait until the blockhead has nothing left to do
   mcp                     serve these commands as MCP tools on stdin/stdout
 The game must run with \"AI control\" switched on (bhpc-run --agent).";
@@ -94,7 +97,7 @@ impl Cli {
         let verb = plain.left.next().ok_or("no command given")?;
         request["cmd"] = json!(verb);
         match verb.as_str() {
-            "go" | "act" | "remove" | "recipes" | "craft" => {
+            "go" | "act" | "remove" | "attack" | "recipes" | "craft" => {
                 request["x"] = json!(plain.number::<i32>("X")?);
                 request["y"] = json!(plain.number::<i32>("Y")?);
             }
@@ -110,13 +113,13 @@ impl Cli {
                     request["inside"] = json!(place);
                 }
             }
-            "put" | "take" => request["slot"] = json!(plain.number::<u32>("SLOT")?),
+            "put" | "take" | "drop" => request["slot"] = json!(plain.number::<u32>("SLOT")?),
             _ => {}
         }
         if verb == "craft" {
             request["item"] = json!(plain.number::<u32>("ITEM")?);
         }
-        if ["craft", "put", "take"].contains(&verb.as_str()) {
+        if ["craft", "put", "take", "drop"].contains(&verb.as_str()) {
             if let Some(count) = plain.optional::<u32>("COUNT")? {
                 request["count"] = json!(count);
             }

@@ -42,6 +42,7 @@ fn the_handshake_lists_the_tools() {
         "go",
         "act",
         "remove",
+        "attack",
         "select",
         "use",
         "stop",
@@ -55,6 +56,7 @@ fn the_handshake_lists_the_tools() {
         "chest",
         "put",
         "take",
+        "drop",
         "wait",
     ];
     assert_eq!(names, expected);

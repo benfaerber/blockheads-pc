@@ -37,6 +37,7 @@ pub enum Command {
     Go { who: Option<String>, x: i32, y: i32 },
     Act { who: Option<String>, x: i32, y: i32 },
     Remove { who: Option<String>, x: i32, y: i32 },
+    Attack { who: Option<String>, x: i32, y: i32 },
     Select { who: Option<String>, slot: u32, inside: Option<u32> },
     Use { who: Option<String> },
     Stop { who: Option<String> },
@@ -50,6 +51,7 @@ pub enum Command {
     Chest { who: Option<String>, at: Option<(i32, i32)> },
     Put { who: Option<String>, slot: u32, inside: Option<u32>, count: Option<u32> },
     Take { who: Option<String>, slot: u32, count: Option<u32> },
+    Drop { who: Option<String>, slot: u32, inside: Option<u32>, count: Option<u32> },
 }
 
 struct Fields<'a> {
@@ -100,6 +102,7 @@ impl Command {
             "go" => Command::Go { who: f.who(), x: f.number("x")?, y: f.number("y")? },
             "act" => Command::Act { who: f.who(), x: f.number("x")?, y: f.number("y")? },
             "remove" => Command::Remove { who: f.who(), x: f.number("x")?, y: f.number("y")? },
+            "attack" => Command::Attack { who: f.who(), x: f.number("x")?, y: f.number("y")? },
             "select" => Command::Select { who: f.who(), slot: f.number("slot")?, inside: f.inside() },
             "use" => Command::Use { who: f.who() },
             "stop" => Command::Stop { who: f.who() },
@@ -119,6 +122,7 @@ impl Command {
             "chest" => Command::Chest { who: f.who(), at: f.tile()? },
             "put" => Command::Put { who: f.who(), slot: f.number("slot")?, inside: f.inside(), count: f.amount() },
             "take" => Command::Take { who: f.who(), slot: f.number("slot")?, count: f.amount() },
+            "drop" => Command::Drop { who: f.who(), slot: f.number("slot")?, inside: f.inside(), count: f.amount() },
             other => return Err(format!("unknown command \"{other}\"")),
         })
     }
@@ -132,6 +136,7 @@ impl Command {
             Command::Go { who, x, y } => ("go", who, json!({ "x": x, "y": y })),
             Command::Act { who, x, y } => ("act", who, json!({ "x": x, "y": y })),
             Command::Remove { who, x, y } => ("remove", who, json!({ "x": x, "y": y })),
+            Command::Attack { who, x, y } => ("attack", who, json!({ "x": x, "y": y })),
             Command::Select { who, slot, inside: None } => ("select", who, json!({ "slot": slot })),
             Command::Select { who, slot, inside: Some(place) } => {
                 ("select", who, json!({ "slot": slot, "inside": place }))
@@ -153,6 +158,9 @@ impl Command {
                 ("put", who, json!({ "slot": slot, "inside": inside, "count": count }))
             }
             Command::Take { who, slot, count } => ("take", who, json!({ "slot": slot, "count": count })),
+            Command::Drop { who, slot, inside, count } => {
+                ("drop", who, json!({ "slot": slot, "inside": inside, "count": count }))
+            }
         };
         object["cmd"] = json!(name);
         if let Some(who) = who {
@@ -170,6 +178,7 @@ impl Command {
             | Command::Go { who, .. }
             | Command::Act { who, .. }
             | Command::Remove { who, .. }
+            | Command::Attack { who, .. }
             | Command::Select { who, .. }
             | Command::Use { who }
             | Command::Stop { who }
@@ -182,7 +191,8 @@ impl Command {
             | Command::Craft { who, .. }
             | Command::Chest { who, .. }
             | Command::Put { who, .. }
-            | Command::Take { who, .. } => who.as_deref(),
+            | Command::Take { who, .. }
+            | Command::Drop { who, .. } => who.as_deref(),
         }
     }
 }

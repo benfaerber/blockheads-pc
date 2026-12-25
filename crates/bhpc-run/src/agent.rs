@@ -48,6 +48,8 @@ const DIG: u32 = 1;
 const PLACE: u32 = 3;
 const PUT_DOWN: u32 = 2;
 const USE_OBJECT: u32 = 5;
+/// How far from the named tile `attack` still finds its animal: they do not stand still.
+const ATTACK_REACH: i32 = 3;
 /// The chest type of the portal chest, whose things live on the game's servers, and the game's "no slot" (-1).
 const PORTAL_CHEST: u32 = 4;
 const NO_SLOT: u32 = u32::MAX;
@@ -320,6 +322,48 @@ impl Scene<'_> {
         Some((found, self.objc.string(self.c, name).to_lowercase()))
     }
 
+    fn nearest_creature(&mut self, x: i32, y: i32) -> Option<(u32, String)> {
+        let mut nearest: Option<(i32, u32, String)> = None;
+        for ty in y - ATTACK_REACH..=y + ATTACK_REACH {
+            for tx in x - ATTACK_REACH..=x + ATTACK_REACH {
+                let away = (tx - x).abs() + (ty - y).abs();
+                if nearest.as_ref().is_some_and(|(best, ..)| *best <= away) {
+                    continue;
+                }
+                if let Some((animal, kind)) = self.creature(tx, ty) {
+                    nearest = Some((away, animal, kind));
+                }
+            }
+        }
+        nearest.map(|(_, animal, kind)| (animal, kind))
+    }
+
+    /// What a tap on an animal does: the game picks the interaction for the held item (strike, feed, shear, catch)
+    /// and the action names the animal, so the blockhead follows it.
+    fn attack(&mut self, blockhead: u32, x: i32, y: i32) -> Result<Value, String> {
+        let (animal, kind) = self
+            .nearest_creature(x, y)
+            .ok_or(format!("no animal within {ATTACK_REACH} tiles of x={x} y={y} (look lists them under creatures)"))?;
+        let held = self.objc.send(self.c, blockhead, "heldItemType", &[]);
+        let chase = "goalInteractionForNPCChaseForNPC:withItemType:";
+        let interaction = self.objc.send(self.c, blockhead, chase, &[animal, held]);
+        let (ax, ay) = self.pos(animal);
+        let id = self.unique_id(animal);
+        self.leave_chest(blockhead);
+        let args = [ax as u32, ay as u32, interaction, 0, id[0], id[1], 0, 0, 0, 0];
+        if self.objc.send(self.c, blockhead, QUEUE, &args) & 0xff == 0 {
+            return Err(format!("the game refused: the blockhead cannot reach the {kind} at x={ax} y={ay}"));
+        }
+        Ok(json!({
+            "queued": true,
+            "action": format!("go after the {kind} (interaction {interaction})"),
+            "x": ax,
+            "y": ay,
+            "health": self.float(animal, "healthFraction"),
+            "queued_actions": self.objc.send(self.c, blockhead, "actionCount", &[]),
+        }))
+    }
+
     /// What moves or lies about within the radius: dropped items and animals, each animal once.
     fn loose(&mut self, x: i32, y: i32, radius: i32) -> (Vec<Value>, Vec<Value>) {
         let (mut dropped, mut creatures, mut seen) = (Vec::new(), Vec::new(), Vec::new());
@@ -328,7 +372,8 @@ impl Scene<'_> {
                 dropped.extend(self.dropped(tx, ty));
                 if let Some((animal, kind)) = self.creature(tx, ty).filter(|(animal, _)| !seen.contains(animal)) {
                     seen.push(animal);
-                    creatures.push(json!({ "x": tx, "y": ty, "kind": kind }));
+                    let health = self.float(animal, "healthFraction");
+                    creatures.push(json!({ "x": tx, "y": ty, "kind": kind, "health": health }));
                 }
             }
         }
@@ -699,18 +744,46 @@ impl Scene<'_> {
         self.item_name(item).unwrap_or(format!("item {item}"))
     }
 
+    /// The items of an inventory slot, or of a place inside the basket in that slot.
+    fn carried_stack(&mut self, blockhead: u32, slot: u32, inside: Option<u32>) -> u32 {
+        let slots = self.objc.send(self.c, blockhead, "inventoryItems", &[]);
+        let stack = self.array(slots).get(slot as usize).copied().unwrap_or(0);
+        match inside {
+            None => stack,
+            Some(place) => {
+                let basket = self.objc.send(self.c, stack, "lastObject", &[]);
+                let within = self.objc.send(self.c, basket, "subItems", &[]);
+                self.array(within).get(place as usize).copied().unwrap_or(0)
+            }
+        }
+    }
+
+    /// What a drag from the inventory onto the world does: the items lie on the ground at the blockhead's feet.
+    fn drop_items(
+        &mut self,
+        blockhead: u32,
+        slot: u32,
+        inside: Option<u32>,
+        count: Option<u32>,
+    ) -> Result<Value, String> {
+        let stack = self.carried_stack(blockhead, slot, inside);
+        let held = self.array(stack).len();
+        if held == 0 {
+            return Err(format!("there is nothing in slot {slot} to drop (see inventory)"));
+        }
+        let name = self.stack_name(stack);
+        let wanted = count.map_or(held, |n| (n as usize).min(held)) as u32;
+        let args = [slot, inside.unwrap_or(NO_SLOT), wanted, 1];
+        self.objc.send(self.c, blockhead, "dropInventoryItemsAtIndex:subIndex:count:ignoreFreeblocks:", &args);
+        Ok(json!({ "dropped": name, "count": wanted, "inventory": self.inventory(blockhead) }))
+    }
+
     /// What a drag from the inventory onto the chest panel does: the chest takes what it has room for from the end of
     /// the offered items (`moveInventoryItemsFromArray:toIndex:count:`), then the blockhead gives up that many from
     /// the end of the slot.
     fn put(&mut self, blockhead: u32, slot: u32, inside: Option<u32>, count: Option<u32>) -> Result<Value, String> {
         let chest = self.open_chest(blockhead)?;
-        let slots = self.objc.send(self.c, blockhead, "inventoryItems", &[]);
-        let mut stack = self.array(slots).get(slot as usize).copied().unwrap_or(0);
-        if let Some(place) = inside {
-            let basket = self.objc.send(self.c, stack, "lastObject", &[]);
-            let within = self.objc.send(self.c, basket, "subItems", &[]);
-            stack = self.array(within).get(place as usize).copied().unwrap_or(0);
-        }
+        let stack = self.carried_stack(blockhead, slot, inside);
         let items = self.array(stack);
         if items.is_empty() {
             return Err(format!("there is nothing in slot {slot} to put away (see inventory)"));
@@ -786,6 +859,7 @@ impl Scene<'_> {
             Command::Go { x, y, .. } => self.go(blockhead, *x, *y),
             Command::Act { x, y, .. } => self.act(blockhead, *x, *y),
             Command::Remove { x, y, .. } => self.remove(blockhead, *x, *y),
+            Command::Attack { x, y, .. } => self.attack(blockhead, *x, *y),
             Command::Select { slot, inside, .. } => {
                 if let Some(place) = inside {
                     self.hold_inside(blockhead, *slot, *place)?;
@@ -817,6 +891,7 @@ impl Scene<'_> {
             }
             Command::Put { slot, inside, count, .. } => self.put(blockhead, *slot, *inside, *count),
             Command::Take { slot, count, .. } => self.take(blockhead, *slot, *count),
+            Command::Drop { slot, inside, count, .. } => self.drop_items(blockhead, *slot, *inside, *count),
             Command::Wake { .. } => {
                 self.objc.send(self.c, blockhead, "wakeUp", &[]);
                 Ok(self.status(blockhead))

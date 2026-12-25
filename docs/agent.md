@@ -63,7 +63,13 @@ level, with what each item needs, how much of it the blockhead carries and the s
 number and an optional count. The blockhead walks to the workbench and stands there while it works (`crafting` in
 `status`). A crafted workbench is an item: hold it and `act` on a free tile to put it down. `remove X Y` takes a placed
 thing (a chest with what is in it, a bed, a workbench) up again, as the Remove button of the game's menu does; with a
-full inventory it lies on the ground as a dropped item. Entries the game sells
+full inventory it lies on the ground as a dropped item. `drop SLOT [COUNT] [--inside PLACE]` puts carried items on
+the ground at the blockhead's feet, where they stay until `act` on their tile picks them up.
+
+`attack X Y` is a tap on an animal: the nearest one within 3 tiles of that tile (they move while a caller thinks) is
+followed and struck once with the held item; `look` lists each animal's `health` (1 down to 0), so a caller sees the
+hit land. A flint spear takes two strikes for a drop bear. With the animal's food or shears held the game feeds or
+shears instead, as it does for a player. Entries the game sells
 for money are listed but cannot be made this way. A recipe that costs time crystals is paid from the player's own
 count (the number in the corner of the screen, `time_crystals` in `status`), which is what the recipe shows as carried.
 

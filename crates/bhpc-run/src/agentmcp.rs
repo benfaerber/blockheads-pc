@@ -23,7 +23,7 @@ struct Tool {
     extra: &'static [(&'static str, &'static str)],
 }
 
-const TOOLS: [Tool; 21] = [
+const TOOLS: [Tool; 23] = [
     Tool {
         name: "blockheads",
         about: "List the blockheads that can be steered, with position and state.",
@@ -43,7 +43,7 @@ const TOOLS: [Tool; 21] = [
         name: "look",
         about: "A map of the tiles around a blockhead, one character per tile, with a legend and coordinates. Under it: \
                 objects (workbenches, chests), dropped (items lying on the ground; walking there picks them up) and \
-                creatures (animals in view, such as dodo or dropbear).",
+                creatures (animals in view, such as dodo or dropbear, each with its health from 1 down to 0).",
         takes_tile: false,
         extra: &[("radius", "How many tiles to show in each direction (default 8).")],
     },
@@ -61,6 +61,16 @@ block, open the chest that stands there. The blockhead walks there first.",
         about: "Take up what stands on a tile, as the Remove button of the game's menu does: a chest, a workbench, a \
 bed, a campfire. It becomes an item again (a chest keeps what is in it). The blockhead walks there first and needs a \
 free inventory slot.",
+        takes_tile: true,
+        extra: &[],
+    },
+    Tool {
+        name: "attack",
+        about: "Go after an animal with the held item, as a tap on the animal does: the blockhead follows it even when \
+it moves, and strikes once. Give the tile look listed it at; the nearest animal within 3 tiles is taken. The answer \
+names the animal and its health (1 = unhurt). Pass wait_seconds, then look: the animal's health has dropped, or it is \
+gone and what it left lies under dropped. Call again until it is gone. With food it likes or shears held, the same tap \
+feeds or shears instead.",
         takes_tile: true,
         extra: &[],
     },
@@ -146,6 +156,17 @@ and wait). The chest stacks them with the same kind or uses a free slot.",
         extra: &[
             ("slot", "The chest slot, counted from 0 (see chest)."),
             ("count", "How many items to move (default: all of them)."),
+        ],
+    },
+    Tool {
+        name: "drop",
+        about: "Drop items from the inventory on the ground where the blockhead stands, to free a slot. They lie there \
+as dropped items (look lists them) and are picked up again by act on their tile.",
+        takes_tile: false,
+        extra: &[
+            ("slot", "The inventory slot, counted from 0."),
+            ("count", "How many items to drop (default: all of them)."),
+            ("inside", "When that slot holds a basket: the place inside it whose items to drop, counted from 0."),
         ],
     },
     Tool {

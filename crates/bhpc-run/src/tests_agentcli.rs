@@ -69,6 +69,8 @@ fn commands_reach_the_game() {
     assert!(code == 0 && out.contains("\"took\": \"0 None\""), "{out}");
     let (code, out, _) = run(&["--port", &port, "take", "5", "2"], "");
     assert!(code == 0 && out.contains("\"took\": \"5 Some(2)\""), "{out}");
+    let (code, out, _) = run(&["--port", &port, "drop", "1", "2", "--inside", "3"], "");
+    assert!(code == 0 && out.contains("\"dropped\": \"1 Some(3) Some(2)\""), "{out}");
     game.keep_busy(1);
     let (code, out, _) = run(&["--port", &port, "act", "3", "4", "--wait", "5"], "");
     assert!(code == 0 && out.contains("\"queued\": true") && out.contains("\"idle\": true"), "{out}");
