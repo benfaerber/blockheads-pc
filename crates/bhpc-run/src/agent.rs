@@ -49,7 +49,7 @@ const PLACE: u32 = 3;
 const PUT_DOWN: u32 = 2;
 const USE_OBJECT: u32 = 5;
 /// How far from the named tile `attack` still finds its animal: they do not stand still.
-const ATTACK_REACH: i32 = 3;
+const ATTACK_REACH: i32 = 8;
 /// The chest type of the portal chest, whose things live on the game's servers, and the game's "no slot" (-1).
 const PORTAL_CHEST: u32 = 4;
 const NO_SLOT: u32 = u32::MAX;

@@ -67,7 +67,7 @@ free inventory slot.",
     Tool {
         name: "attack",
         about: "Go after an animal with the held item, as a tap on the animal does: the blockhead follows it even when \
-it moves, and strikes once. Give the tile look listed it at; the nearest animal within 3 tiles is taken. The answer \
+it moves, and strikes once. Give the tile look listed it at; the nearest animal within 8 tiles is taken. The answer \
 names the animal and its health (1 = unhurt). Pass wait_seconds, then look: the animal's health has dropped, or it is \
 gone and what it left lies under dropped. Call again until it is gone. With food it likes or shears held, the same tap \
 feeds or shears instead.",
