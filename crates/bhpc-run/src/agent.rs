@@ -22,7 +22,7 @@ const WORLD_DEALLOC: &str = "-[World dealloc]";
 const QUEUE: &str = "queueActionWithGoalPos:goalInteraction:pathType:interactionObjectID:craftableItemObject:\
 craftCountOrExtraData:disableCancelCheck:isAI:";
 /// What `do` knows, each with the words it takes.
-const EXTRAS: [&str; 9] = [
+const EXTRAS: [&str; 12] = [
     "help: this list",
     "popup: the alert the game shows over everything, with its title, message and buttons",
     "press CAPTION: press the button of that alert (or of another panel drawn like it) that shows this caption",
@@ -34,6 +34,11 @@ const EXTRAS: [&str; 9] = [
     "jetfuel: put carried fuel into the jet pack the blockhead wears; status tells jetpack",
     "freeflight: the jet pack's free flight button",
     "name X Y NAME: give the tame animal at that tile a name",
+    "trade: at a trade portal (act on it first and wait until the blockhead stands there): what it deals in, with \
+     prices in copper coins, and the coins carried",
+    "trade buy | trade sell: turn the panel to that side and list it. trade buy ITEM [stack] [TIMES] and trade sell \
+     ITEM [TIMES] press that item's button, TIMES times (trade buy oil 3; stack takes the row's stack button)",
+    "trade upgrade: raise the trade portal's level, which makes it deal in more; the answer names what is missing",
 ];
 const GOOD_OR_BAD: &str = "goodOrBadInteractionForAction:";
 const NEW_ACTION: &str = "initWithGoalPos:goalInteraction:pathType:interactionItem:itemIndex:itemSubIndex:\
@@ -161,6 +166,7 @@ struct Game {
     class_name: Option<u32>,
     craftable_class: Option<u32>,
     interaction_workbench: Option<u32>,
+    trade: Option<TradeFields>,
     menu_items: Option<u32>,
     tilt: Option<[u32; 2]>,
 }
@@ -182,6 +188,7 @@ impl Game {
             class_name: export("NSStringFromClass"),
             craftable_class: export("OBJC_CLASS_$_CraftableItemObject"),
             interaction_workbench: export("OBJC_IVAR_$_Blockhead.interactionWorkbench"),
+            trade: TradeFields::resolve(export),
             menu_items: export("OBJC_IVAR_$_CraftUI.craftableItems"),
             tilt: export("OBJC_IVAR_$_World.moveLeftRightFraction")
                 .zip(export("OBJC_IVAR_$_World.moveUpDownFraction"))
@@ -210,6 +217,64 @@ impl Recipe {
         let used = (self.0[18] as usize).min(8);
         (0..used).map(|i| (self.0[2 + i], self.0[10 + i])).filter(|(item, count)| *item != 0 && *count != 0).collect()
     }
+}
+
+/// Where the trade portal's panel keeps its category tabs, its list, the list's rows and each row's two buttons.
+#[derive(Clone, Copy)]
+struct TradeFields {
+    tab_bar: u32,
+    tabs: u32,
+    list: u32,
+    rows: u32,
+    button: u32,
+    stack_button: u32,
+}
+
+impl TradeFields {
+    fn resolve(export: &dyn Fn(&str) -> Option<u32>) -> Option<TradeFields> {
+        Some(TradeFields {
+            tab_bar: export("OBJC_IVAR_$_TradePortalUI.scrollingButtons")?,
+            tabs: export("OBJC_IVAR_$_ScrollingButtonsTradePortal.itemButtons")?,
+            list: export("OBJC_IVAR_$_TradePortalUI.scrollingList")?,
+            rows: export("OBJC_IVAR_$_ScrollingListTradePortal.items")?,
+            button: export("OBJC_IVAR_$_TradePortalItem.buySellButton")?,
+            stack_button: export("OBJC_IVAR_$_TradePortalItem.buyStackButton")?,
+        })
+    }
+}
+
+/// What one button of the trade portal's list deals: so many of an item for so many copper coins.
+struct Offer {
+    kind: u32,
+    item: String,
+    count: u32,
+    price: u32,
+}
+
+/// A row of the trade portal's list that can be dealt, by its category tab and its place in that tab's list.
+struct TradeRow {
+    category: u32,
+    place: usize,
+    one: Offer,
+    stack: Option<Offer>,
+}
+
+impl TradeRow {
+    fn told(&self) -> Value {
+        let mut told = json!({ "item": self.one.item, "count": self.one.count, "price": self.one.price });
+        if let Some(stack) = &self.stack {
+            told["stack"] = json!({ "count": stack.count, "price": stack.price });
+        }
+        told
+    }
+}
+
+/// The trade portal a blockhead stands at, with the panel the game shows for it.
+#[derive(Clone, Copy)]
+struct TradeDesk {
+    portal: u32,
+    panel: u32,
+    fields: TradeFields,
 }
 
 /// What a workbench is making, as its progress bar shows it: the item, how many are still to come (the one in work
@@ -414,6 +479,160 @@ impl Scene<'_> {
         Ok(json!({ "meditating": self.flag(blockhead, "meditating") }))
     }
 
+    fn field(&mut self, object: u32, export: u32) -> u32 {
+        let at = self.ivar(object, export);
+        self.word(at)
+    }
+
+    fn trade_desk(&mut self, blockhead: u32) -> Result<TradeDesk, String> {
+        let portal = self.objc.send(self.c, blockhead, "interactionObject", &[]);
+        let class = self.objc.class(self.c, "TradePortal");
+        if portal == 0 || self.objc.send(self.c, portal, "isKindOfClass:", &[class]) & 0xff == 0 {
+            return Err("the blockhead is not at a trade portal: act on one and wait until it stands there".to_string());
+        }
+        let ui = self.objc.send(self.c, self.world, "uiManager", &[]);
+        let panel = self.objc.send(self.c, ui, "tradePortalUI", &[]);
+        if self.objc.send(self.c, panel, "tradePortal", &[]) != portal {
+            return Err("the trade portal's panel is not up (it shows for the blockhead on screen): act on it again"
+                .to_string());
+        }
+        let fields = self.game.trade.ok_or("this build of the game has no trade portal panel")?;
+        Ok(TradeDesk { portal, panel, fields })
+    }
+
+    fn offer(&mut self, button: u32) -> Option<Offer> {
+        let item = Some(button).filter(|button| *button != 0).map(|b| self.objc.send(self.c, b, "itemType", &[]))?;
+        Some(Offer {
+            kind: item,
+            item: self.item_name(item).unwrap_or(format!("item {item}")),
+            count: self.objc.send(self.c, button, "listedCount", &[]),
+            price: self.objc.send(self.c, button, "listedPrice", &[]),
+        })
+    }
+
+    /// The rows of a category tab; the list holds only the rows of the tab it shows.
+    fn trade_tab(&mut self, desk: TradeDesk, category: u32) -> Vec<u32> {
+        let list = self.field(desk.panel, desk.fields.list);
+        self.objc.send(self.c, list, "updateCategory:", &[category]);
+        let rows = self.field(list, desk.fields.rows);
+        self.array(rows)
+    }
+
+    /// Every row the portal deals in, tab by tab, and how many rows it shows without a button. The last tab changes
+    /// coins into other coins, which the game does by itself in a deal, so it is left out.
+    fn trade_rows(&mut self, desk: TradeDesk) -> (Vec<TradeRow>, usize) {
+        let tab_bar = self.field(desk.panel, desk.fields.tab_bar);
+        let tabs = self.field(tab_bar, desk.fields.tabs);
+        let wares = (self.array(tabs).len() as u32).saturating_sub(1);
+        let (mut dealt, mut shut) = (Vec::new(), 0);
+        for category in 0..wares {
+            for (place, row) in self.trade_tab(desk, category).into_iter().enumerate() {
+                let button = self.field(row, desk.fields.button);
+                let stack_button = self.field(row, desk.fields.stack_button);
+                match self.offer(button) {
+                    Some(one) => dealt.push(TradeRow { category, place, one, stack: self.offer(stack_button) }),
+                    None => shut += 1,
+                }
+            }
+        }
+        (dealt, shut)
+    }
+
+    fn trade_told(&mut self, desk: TradeDesk) -> Value {
+        let (rows, shut) = self.trade_rows(desk);
+        json!({
+            "mode": if self.flag(desk.portal, "isSellInteraction") { "sell" } else { "buy" },
+            "coins": self.objc.send(self.c, desk.portal, "currentBlockheadCash", &[]),
+            "portal_level": self.objc.send(self.c, desk.portal, "level", &[]) + 1,
+            "offers": rows.iter().map(TradeRow::told).collect::<Vec<_>>(),
+            "not_offered": shut,
+            "note": "prices and coins are in copper coins (a gold coin is 100, change comes by itself); the rows not \
+                     offered need a higher portal level (trade upgrade) or an item never found in this world",
+        })
+    }
+
+    /// What a deal moves at once: the buyer's coins when buying, the sold items when selling (the other half
+    /// follows a moment later).
+    fn trade_mark(&mut self, blockhead: u32, desk: TradeDesk, kind: u32) -> (u32, u32) {
+        (self.objc.send(self.c, desk.portal, "currentBlockheadCash", &[]), self.carried(blockhead, kind))
+    }
+
+    /// Presses a row's button as often as asked, finding the row again each time: a deal rebuilds the list.
+    fn deal(&mut self, blockhead: u32, desk: TradeDesk, words: &[String]) -> Result<Value, String> {
+        let mut words = words.to_vec();
+        let times = words.last().and_then(|word| word.parse::<u32>().ok());
+        words.truncate(words.len() - usize::from(times.is_some()));
+        let whole = words.last().is_some_and(|word| word == "stack");
+        words.truncate(words.len() - usize::from(whole));
+        let wanted = words.join(" ").to_lowercase();
+        let mut dealt = Vec::new();
+        for _ in 0..times.unwrap_or(1).clamp(1, 50) {
+            let row = self.trade_rows(desk).0.into_iter().find(|row| row.one.item.to_lowercase() == wanted);
+            let row = row.ok_or(format!("the portal's list has no \"{wanted}\" in this mode (do trade lists it)"))?;
+            let offer = if whole { row.stack } else { Some(row.one) };
+            let offer = offer.ok_or(format!("the list has no stack button for {wanted}"))?;
+            let before = self.trade_mark(blockhead, desk, offer.kind);
+            let at = self.trade_tab(desk, row.category)[row.place];
+            let button = self.field(at, if whole { desk.fields.stack_button } else { desk.fields.button });
+            let list = self.field(desk.panel, desk.fields.list);
+            self.objc.send(self.c, list, "buySellButton:", &[button]);
+            if self.trade_mark(blockhead, desk, offer.kind) == before {
+                break;
+            }
+            dealt.push(offer);
+        }
+        let last =
+            dealt.last().ok_or("the game dealt nothing: too few coins, no room in the inventory, or none carried")?;
+        Ok(json!({
+            "deals": dealt.len(),
+            "item": last.item,
+            "items": dealt.iter().map(|offer| offer.count).sum::<u32>(),
+            "copper_coins": dealt.iter().map(|offer| offer.price).sum::<u32>(),
+        }))
+    }
+
+    /// The Upgrade button of the trade portal's panel.
+    fn upgrade_portal(&mut self, blockhead: u32, desk: TradeDesk) -> Result<Value, String> {
+        let words = self.send_struct(desk.portal, "upgradeCraftableItem", &[], Recipe::WORDS);
+        let recipe = Some(words).filter(|words| words.len() == Recipe::WORDS as usize).map(Recipe);
+        let recipe = recipe.ok_or("the game names no upgrade for this trade portal")?;
+        let mut needs = Vec::new();
+        let mut enough = !recipe.needs().is_empty();
+        for (item, count) in recipe.needs() {
+            let have = self.carried(blockhead, item);
+            enough &= have >= count;
+            needs.push(json!({ "item": self.item_name(item).unwrap_or(format!("item {item}")), "count": count, "carried": have }));
+        }
+        if !enough {
+            return Err(format!("the upgrade needs {}", Value::from(needs)));
+        }
+        if self.objc.send(self.c, desk.portal, "takeItemsFromBlockheadForUpgradeToNextLevel", &[]) & 0xff == 0 {
+            return Err("the game took nothing for the upgrade".to_string());
+        }
+        self.objc.send(self.c, desk.portal, "upgradeToNextLevel", &[]);
+        Ok(json!({ "portal_level": self.objc.send(self.c, desk.portal, "level", &[]) + 1, "used": needs }))
+    }
+
+    /// The trade portal's panel: its list, its Buy and Sell sides, a row's buttons and the upgrade.
+    fn trade(&mut self, blockhead: u32, args: &[String]) -> Result<Value, String> {
+        let desk = self.trade_desk(blockhead)?;
+        match args.first().map(String::as_str) {
+            None => {}
+            Some("upgrade") => return self.upgrade_portal(blockhead, desk),
+            Some(mode @ ("buy" | "sell")) => {
+                if self.flag(desk.portal, "isSellInteraction") != (mode == "sell") {
+                    self.objc.send(self.c, desk.portal, "setWorkbenchChoiceUIOption:", &[u32::from(mode == "sell")]);
+                    self.objc.send(self.c, desk.panel, "setTradePortal:blockhead:", &[desk.portal, blockhead]);
+                }
+                if args.len() > 1 {
+                    return self.deal(blockhead, desk, &args[1..]);
+                }
+            }
+            Some(other) => return Err(format!("trade takes buy, sell or upgrade, not \"{other}\"")),
+        }
+        Ok(self.trade_told(desk))
+    }
+
     /// The jet pack a blockhead wears, as its panel shows it.
     fn jetpack(&mut self, blockhead: u32) -> Option<Value> {
         self.flag(blockhead, "hasJetPackEquipped").then(|| {
@@ -547,6 +766,7 @@ impl Scene<'_> {
             "jetfuel" => self.jet(blockhead, "fuel"),
             "freeflight" => self.jet(blockhead, "flight"),
             "name" => self.name_pet(args),
+            "trade" => self.trade(blockhead, args),
             other => Err(format!("unknown action \"{other}\" (do help lists them)")),
         }
     }

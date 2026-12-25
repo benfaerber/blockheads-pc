@@ -326,6 +326,13 @@ Umbrella rules: `../AGENTS.md`.
 - A door is a dynamic object (type 20) at its bottom tile; both its tiles carry 70 (trapdoor 75) in byte 0xc and,
   while it is shut, the back wall's block as their block. The sleep panel's Complete button is
   `[[uiManager sleepProgressUI] completeButton:]`: it prices and pays by itself, for the blockhead on screen.
+- Trade portal: the panel is `[uiManager tradePortalUI]` (`tradePortal` set while a blockhead uses one). Its
+  `scrollingList` holds only the rows (`TradePortalItem`) of the tab `updateCategory:` chose, rebuilt after every
+  deal; a row's `buySellButton`/`buyStackButton` (nil = not offered) carry `itemType`, `listedCount`,
+  `listedPrice`, and `-[ScrollingListTradePortal buySellButton:]` is the tap. Buying takes the coins at once and
+  gives the items a moment later, selling the other way round. `setWorkbenchChoiceUIOption:1` then
+  `setTradePortal:blockhead:` turns the panel to Sell. Upgrade = `takeItemsFromBlockheadForUpgradeToNextLevel`
+  then `upgradeToNextLevel` (not tried: needs an amethyst).
 - Time crystals are no inventory item: `[[CrystalManager instance] amount]` is the count on the screen, and
   `-[World craftItem:atWorkbench:withBlockhead:count:]` takes a recipe's crystals from it by itself.
 - What the screen tells a player: `-[World currentTipText]` is the line at the top (`[TipManager instance]`'s

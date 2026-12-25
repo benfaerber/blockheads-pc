@@ -118,7 +118,12 @@ game knows. `do popup` reads the alert and `do press CAPTION` presses its button
 the blockhead's craft for time crystals as the Complete button does, or its sleep when it is asleep (the sleep
 panel's own button, so a blockhead that is not on screen is put there first and the order has to be given again);
 `do jetfuel` and `do freeflight` are the jet pack panel's buttons (not tried in a world with a jet pack);
-`do name X Y NAME` names the tame animal at a tile; `do move FROM TO [COUNT]` moves carried items to
+`do name X Y NAME` names the tame animal at a tile;
+`do trade` is the trade portal's panel, for a blockhead that stands at one (`act` on it): it lists what the portal
+deals in (`count` items for `price` copper coins, a gold coin being 100; rows without a button are counted in
+`not_offered`), `do trade buy` and `do trade sell` turn it to that side, `do trade buy ITEM [stack] [TIMES]` and
+`do trade sell ITEM [TIMES]` press that row's button, and `do trade upgrade` raises the portal's level (the answer
+names what is missing). The tab that changes coins and the job listings are not steered; `do move FROM TO [COUNT]` moves carried items to
 another slot, each side a slot number or `SLOT.PLACE` for a place inside the basket in that slot.
 
 The game marks a tap green when the held item is the right tool for it and red when it is a wrong one. `act` answers
