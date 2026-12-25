@@ -106,13 +106,19 @@ the ground at the blockhead's feet, where they stay until `act` on their tile pi
 `look` marks air in front of a back wall with a comma and names the wall's blocks in the legend; a tree's tiles read
 `leaves` and `tree trunk` with what they give. Its lists tell what the game shows on such things: a sign's `text`,
 what a working bench is `making` (item, `left`, `done` from 0 to 1, `seconds_left`), a machine's `electricity` and
-how much a flywheel has `stored`, an animal's `name`, whether it is `tame` and its `fullness`. `status` gives
-`making` for the blockhead's own craft, `meditating`, and `popup`: the alert the game shows over everything (title,
+how much a flywheel has `stored`, an animal's `name`, whether it is `tame` and its `fullness`, a tree's `fruit`. A
+door reads `wooden door (closed)` or `(open, not solid)`; shut, its tile holds the block behind it, which is what
+`look` showed before. Blockheads open doors themselves on their way, but only walk through one whose bottom tile is
+level with the floor on both sides. `status` gives
+`making` for the blockhead's own craft, `meditating`, `jetpack` (fuel, `low_on_fuel`, `free_flight`; null without one), and `popup`: the alert the game shows over everything (title,
 message and buttons, or only its `texts` when the game built it from views), null without one.
 
 `do ACTION [WORDS...]` carries the rarer things a player does in panels and popups; `do help` lists what the running
 game knows. `do popup` reads the alert and `do press CAPTION` presses its button; `do meditate`; `do hurry` finishes
-the blockhead's craft for time crystals as the Complete button does; `do move FROM TO [COUNT]` moves carried items to
+the blockhead's craft for time crystals as the Complete button does, or its sleep when it is asleep (the sleep
+panel's own button, so a blockhead that is not on screen is put there first and the order has to be given again);
+`do jetfuel` and `do freeflight` are the jet pack panel's buttons (not tried in a world with a jet pack);
+`do name X Y NAME` names the tame animal at a tile; `do move FROM TO [COUNT]` moves carried items to
 another slot, each side a slot number or `SLOT.PLACE` for a place inside the basket in that slot.
 
 The game marks a tap green when the held item is the right tool for it and red when it is a wrong one. `act` answers

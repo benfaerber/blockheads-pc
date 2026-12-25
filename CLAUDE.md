@@ -323,6 +323,9 @@ Umbrella rules: `../AGENTS.md`.
   (`Vm::shown_texts`). `Vm::control_screen_pos` + `ui_touch` (begin, end) press a button from the frame hook.
   `-[Blockhead moveInventoryItemsFromIndex:fromSubIndex:toIndex:toSubIndex:count:]` is the inventory drag (sub
   index -1 outside a basket; its answer is no count), `meditateIfPossible` the Meditate button.
+- A door is a dynamic object (type 20) at its bottom tile; both its tiles carry 70 (trapdoor 75) in byte 0xc and,
+  while it is shut, the back wall's block as their block. The sleep panel's Complete button is
+  `[[uiManager sleepProgressUI] completeButton:]`: it prices and pays by itself, for the blockhead on screen.
 - Time crystals are no inventory item: `[[CrystalManager instance] amount]` is the count on the screen, and
   `-[World craftItem:atWorkbench:withBlockhead:count:]` takes a recipe's crystals from it by itself.
 - What the screen tells a player: `-[World currentTipText]` is the line at the top (`[TipManager instance]`'s

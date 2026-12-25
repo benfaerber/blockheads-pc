@@ -22,14 +22,18 @@ const WORLD_DEALLOC: &str = "-[World dealloc]";
 const QUEUE: &str = "queueActionWithGoalPos:goalInteraction:pathType:interactionObjectID:craftableItemObject:\
 craftCountOrExtraData:disableCancelCheck:isAI:";
 /// What `do` knows, each with the words it takes.
-const EXTRAS: [&str; 6] = [
+const EXTRAS: [&str; 9] = [
     "help: this list",
     "popup: the alert the game shows over everything, with its title, message and buttons",
     "press CAPTION: press the button of that alert (or of another panel drawn like it) that shows this caption",
     "meditate: sit down and meditate; status tells meditating",
-    "hurry: finish the blockhead's craft at once for time crystals, as the Complete button of the progress panel does",
+    "hurry: finish at once for time crystals, as the Complete button of the progress panel does: the blockhead's \
+     craft, or its sleep when it is asleep (it wakes rested)",
     "move FROM TO [COUNT]: move carried items to another slot; FROM and TO are a slot number, or SLOT.PLACE for a \
      place inside the basket in that slot (move 6 3.1 puts slot 6 into place 1 of the basket in slot 3)",
+    "jetfuel: put carried fuel into the jet pack the blockhead wears; status tells jetpack",
+    "freeflight: the jet pack's free flight button",
+    "name X Y NAME: give the tame animal at that tile a name",
 ];
 const GOOD_OR_BAD: &str = "goodOrBadInteractionForAction:";
 const NEW_ACTION: &str = "initWithGoalPos:goalInteraction:pathType:interactionItem:itemIndex:itemSubIndex:\
@@ -46,6 +50,10 @@ const TILE_CONTENTS: usize = 3;
 /// The byte of a tile that says which block its back wall is made of (0 or air: none).
 const TILE_BACK_WALL: usize = 1;
 const WALLED_AIR: char = ',';
+const DOOR: u32 = 20;
+const TILE_FITTING: usize = 0xc;
+const FITTED_DOOR: u8 = 70;
+const FITTED_TRAPDOOR: u8 = 75;
 const TILE_AIR: u8 = 2;
 const TILE_WATER: u8 = 3;
 const TILE_PORTAL_BASE: u8 = 25;
@@ -352,6 +360,7 @@ impl Scene<'_> {
             "making": making,
             "meditating": self.flag(blockhead, "meditating"),
             "popup": self.popup(),
+            "jetpack": self.jetpack(blockhead),
             "game_paused": self.flag(blockhead, "paused"),
             "holding": self.item_name(held).unwrap_or("nothing".to_string()),
             "selected_slot": self.objc.send(self.c, blockhead, "selectedToolIndex", &[]),
@@ -405,11 +414,78 @@ impl Scene<'_> {
         Ok(json!({ "meditating": self.flag(blockhead, "meditating") }))
     }
 
+    /// The jet pack a blockhead wears, as its panel shows it.
+    fn jetpack(&mut self, blockhead: u32) -> Option<Value> {
+        self.flag(blockhead, "hasJetPackEquipped").then(|| {
+            json!({
+                "fuel": self.objc.send(self.c, blockhead, "jetpackFuelCount", &[]),
+                "low_on_fuel": self.flag(blockhead, "jetPackIsLowOnFuel"),
+                "free_flight": self.flag(blockhead, "isInJetPackFreeFlightMode"),
+            })
+        })
+    }
+
+    /// The two buttons of the jet pack's panel.
+    fn jet(&mut self, blockhead: u32, button: &str) -> Result<Value, String> {
+        if !self.flag(blockhead, "hasJetPackEquipped") {
+            return Err("the blockhead wears no jet pack".to_string());
+        }
+        match button {
+            "fuel" => {
+                if self.objc.send(self.c, blockhead, "addToJetFuel", &[]) & 0xff == 0 {
+                    return Err("the game added no fuel: the jet pack is full, or no fuel is carried".to_string());
+                }
+            }
+            _ => {
+                if !self.flag(blockhead, "canEnterFreeFlightMode") {
+                    return Err("free flight is not to be had now (the panel's button is off)".to_string());
+                }
+                self.objc.send(self.c, blockhead, "freeFlightButtonTapped", &[]);
+            }
+        }
+        Ok(json!({ "jetpack": self.jetpack(blockhead) }))
+    }
+
+    /// The name a tame animal's panel lets a player give it.
+    fn name_pet(&mut self, args: &[String]) -> Result<Value, String> {
+        let usage = "name needs X Y and the new name";
+        let at = args.first().zip(args.get(1)).and_then(|(x, y)| x.parse::<i32>().ok().zip(y.parse::<i32>().ok()));
+        let (x, y) = at.filter(|_| args.len() > 2).ok_or(usage)?;
+        let (animal, kind) = self.creature(x, y).ok_or(format!("there is no animal at {x},{y} (see look)"))?;
+        let npc = self.objc.class(self.c, "NPC");
+        if self.objc.send(self.c, animal, "isKindOfClass:", &[npc]) & 0xff == 0 || !self.flag(animal, "tamed") {
+            return Err(format!("the {kind} at {x},{y} is not tame: only a tame animal takes a name"));
+        }
+        let name = self.objc.new_string(self.c, &args[2..].join(" ").to_uppercase());
+        self.objc.send(self.c, animal, "changeName:", &[name]);
+        Ok(self.creature_told(animal, kind, x, y))
+    }
+
+    /// The Complete button of the sleep panel (or of the one a blockhead regenerates under): the panel names the
+    /// price and takes it, so the blockhead has to be the one on screen.
+    fn hurry_rest(&mut self, blockhead: u32, getter: &str) -> Result<Value, String> {
+        if self.played() != blockhead {
+            self.watch(blockhead);
+            return Err("that blockhead was not the one on screen; it is now, so ask again".to_string());
+        }
+        let ui = self.objc.send(self.c, self.world, "uiManager", &[]);
+        let panel = self.objc.send(self.c, ui, getter, &[]);
+        let before = self.crystals();
+        self.objc.send(self.c, panel, "completeButton:", &[0]);
+        Ok(json!({ "time_crystals_spent": before.saturating_sub(self.crystals()), "status": self.status(blockhead) }))
+    }
+
     /// What the Complete button of the craft's progress panel does: the workbench names the price in time crystals
     /// for the time that is left, then works through the rest in a moment.
     fn hurry(&mut self, blockhead: u32) -> Result<Value, String> {
+        if self.flag(blockhead, "asleep") {
+            return self.hurry_rest(blockhead, "sleepProgressUI");
+        }
+        if self.flag(blockhead, "regenerating") {
+            return self.hurry_rest(blockhead, "regenerateUI");
+        }
         let bench = self.bench_of(blockhead);
-        let making = self.making(bench).ok_or("the blockhead is not crafting: there is nothing to hurry")?;
+        let making = self.making(bench).ok_or("the blockhead is not crafting or asleep: there is nothing to hurry")?;
         let times = making.seconds_left().zip(making.seconds_in_all());
         let (left, all) = times.ok_or("the game does not tell how long this craft takes")?;
         let cost = self.objc.send(self.c, bench, "hurryCostForCraftTimeRemaining:totalCraftTime:", &[left, all]);
@@ -468,6 +544,9 @@ impl Scene<'_> {
             "meditate" => self.meditate(blockhead),
             "hurry" => self.hurry(blockhead),
             "move" => self.move_items(blockhead, args),
+            "jetfuel" => self.jet(blockhead, "fuel"),
+            "freeflight" => self.jet(blockhead, "flight"),
+            "name" => self.name_pet(args),
             other => Err(format!("unknown action \"{other}\" (do help lists them)")),
         }
     }
@@ -530,8 +609,25 @@ impl Scene<'_> {
     }
 
     /// What a tile is, in words: the block, what it holds (ore, a tree, a plant) and whether it can be walked through.
+    /// A shut door's tile reads as a block (the one behind it), so a door is told before anything else.
+    fn door(&mut self, fitting: u8, x: i32, y: i32) -> Option<String> {
+        let word = match fitting {
+            FITTED_DOOR => "door",
+            FITTED_TRAPDOOR => "trapdoor",
+            _ => return None,
+        };
+        let object = [y, y - 1].into_iter().map(|at| self.object_of(DOOR, x, at)).find(|object| *object != 0)?;
+        let item = self.objc.send(self.c, object, "freeblockCreationItemType", &[]);
+        let name = Some(item).filter(|item| *item != 0).and_then(|item| self.item_name(item));
+        let state = if self.flag(object, "isOpen") { "open, not solid" } else { "closed" };
+        Some(format!("{} ({state})", name.unwrap_or(word.to_string())))
+    }
+
     fn describe(&mut self, tile: u32, x: i32, y: i32) -> String {
         let bytes = self.c.mem().read_bytes(tile, TILE_SIZE).unwrap_or_default();
+        if let Some(door) = self.door(bytes.get(TILE_FITTING).copied().unwrap_or(0), x, y) {
+            return door;
+        }
         let (kind, contents) = (bytes.first().copied().unwrap_or(0), bytes.get(TILE_CONTENTS).copied().unwrap_or(0));
         let solid = self.c.call(self.game.tile_is_solid, &[tile]).is_ok_and(|r| r.r0 & 0xff != 0);
         let held = Some(contents)
@@ -616,6 +712,10 @@ impl Scene<'_> {
         let mut told = json!({ "x": x, "y": y, "kind": GROWING[index].1 });
         if index < TREES {
             told["height"] = json!(self.objc.send(self.c, object, "height", &[]));
+            let fruit = self.objc.send(self.c, object, "fruitItemType", &[]);
+            if let Some(fruit) = Some(fruit).filter(|fruit| *fruit != 0).and_then(|fruit| self.item_name(fruit)) {
+                told["fruit"] = json!(fruit);
+            }
         } else {
             told["flowering"] = json!(self.flag(object, "isFlowering"));
         }
