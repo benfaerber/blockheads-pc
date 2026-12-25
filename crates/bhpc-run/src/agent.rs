@@ -6,13 +6,13 @@
 //! picks up by the game's own rules (path finding, tools, protection).
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use bhpc_cpu::Cpu;
 use serde_json::{json, Map, Value};
 
-use crate::agentctl::{Command, Server};
+use crate::agentctl::{Command, Lean, Server};
 use crate::modglue::Objc;
 use crate::objchook::{ObjcHooks, Runtime, Target};
 
@@ -51,20 +51,15 @@ const PUT_DOWN: u32 = 2;
 const USE_OBJECT: u32 = 5;
 /// The game's object types for what stands in a tile that the tile's own block says nothing about, with the word for
 /// the ones no item names.
-const PLACED: [(u32, &str); 22] = [
+const PLACED: [(u32, &str); 17] = [
     (16, "fire"),
     (17, "torch"),
     (19, "ladder"),
     (20, "door"),
     (30, "egg"),
     (31, "window"),
-    (32, "boat"),
     (38, "wire"),
     (40, "rail"),
-    (41, "hand car"),
-    (42, "steam train"),
-    (43, "freight car"),
-    (44, "passenger car"),
     (48, "trading post"),
     (49, "train station"),
     (50, "trade portal"),
@@ -104,6 +99,15 @@ const GROWING: [(u32, &str); 21] = [
 const PORTAL: u32 = 1;
 const NEW_BLOCKHEAD: &str = "blockhead";
 const TELEPORT: &str = "teleport here";
+/// What a blockhead rides, by object type. Boats and train cars move, so no tile holds them: the game finds them
+/// under a tap.
+const VEHICLES: [(u32, &str); 5] =
+    [(32, "boat"), (41, "hand car"), (42, "steam train"), (43, "freight car"), (44, "passenger car")];
+/// The interactions a tap on a boat and on a train car queue.
+const BOARD_BOAT: u32 = 17;
+const BOARD_CAR: u32 = 21;
+/// The path type the game queues a boarding with.
+const RIDE_PATH: u32 = 4;
 /// How many looks in a row (one each `IDLE_RESET_FRAMES`) must find a better view before the camera moves.
 const CAMERA_PATIENCE: u32 = 3;
 /// The wear at which a tool or a piece of clothing breaks.
@@ -130,6 +134,7 @@ struct Game {
     class_name: Option<u32>,
     craftable_class: Option<u32>,
     menu_items: Option<u32>,
+    tilt: Option<[u32; 2]>,
 }
 
 impl Game {
@@ -147,6 +152,9 @@ impl Game {
             class_name: export("NSStringFromClass"),
             craftable_class: export("OBJC_CLASS_$_CraftableItemObject"),
             menu_items: export("OBJC_IVAR_$_CraftUI.craftableItems"),
+            tilt: export("OBJC_IVAR_$_World.moveLeftRightFraction")
+                .zip(export("OBJC_IVAR_$_World.moveUpDownFraction"))
+                .map(|(across, upward)| [across, upward]),
         })
     }
 }
@@ -173,12 +181,21 @@ impl Recipe {
     }
 }
 
+/// How far the device is leaned for a riding blockhead, and until when.
+#[derive(Clone, Copy)]
+struct Tilt {
+    across: f32,
+    upward: f32,
+    until: Instant,
+}
+
 /// The open world during one frame.
 struct Scene<'a> {
     game: &'a Game,
     objc: &'a Objc,
     c: &'a mut Cpu,
     world: u32,
+    tilt: &'a Mutex<Option<Tilt>>,
 }
 
 impl Scene<'_> {
@@ -301,6 +318,7 @@ impl Scene<'_> {
             "drowning": self.float(blockhead, "drownFraction"),
             "notice": notice,
             "being_played": played,
+            "riding": self.riding(blockhead),
         })
     }
 
@@ -354,6 +372,9 @@ impl Scene<'_> {
 
     /// The ladder, door, lantern, fire or other thing in a tile of air, named by the item it is where there is one.
     fn placed_thing(&mut self, x: i32, y: i32) -> Option<String> {
+        if let Some((_, word, _)) = self.vehicle(x, y) {
+            return Some(word);
+        }
         let (object, word) = PLACED.iter().find_map(|(kind, word)| {
             Some(self.object_of(*kind, x, y)).filter(|object| *object != 0).map(|object| (object, *word))
         })?;
@@ -1121,6 +1142,85 @@ impl Scene<'_> {
         self.objc.send(self.c, self.world, "setFollowingBlockhead:", &[1]);
     }
 
+    fn vehicle_name(&mut self, vehicle: u32) -> String {
+        let kind = self.objc.send(self.c, vehicle, "objectType", &[]);
+        VEHICLES.iter().find(|(known, _)| *known == kind).map_or("animal", |(_, word)| word).to_string()
+    }
+
+    /// The boat or train car a tap in the middle of a tile hits, with its name and the interaction that boards it.
+    fn vehicle(&mut self, x: i32, y: i32) -> Option<(u32, String, u32)> {
+        let dynamic_world = self.dynamic_world();
+        let middle = [(x as f32 + 0.5).to_bits(), (y as f32 + 0.5).to_bits()];
+        let boat = self.objc.send(self.c, dynamic_world, "checkForBoatUnderTap:", &middle);
+        if boat != 0 {
+            return Some((boat, self.vehicle_name(boat), BOARD_BOAT));
+        }
+        let car = self.objc.send(self.c, dynamic_world, "checkForTrainCarUnderTap:", &middle);
+        (car != 0).then(|| (car, self.vehicle_name(car), BOARD_CAR))
+    }
+
+    /// What the blockhead sits on or in: a boat, a hand car, a train car, an animal.
+    fn riding(&mut self, blockhead: u32) -> Option<String> {
+        let ride = self.objc.send(self.c, blockhead, "rideObject", &[]);
+        (ride != 0).then(|| self.vehicle_name(ride))
+    }
+
+    /// Boards what a tap on a boat or a train car boards: the game's own queued action, which names the vehicle.
+    fn ride(&mut self, blockhead: u32, x: i32, y: i32) -> Result<Value, String> {
+        let (vehicle, word, interaction) = self.vehicle(x, y).ok_or(format!(
+            "there is no boat, hand car or train car at x={x} y={y} (the map of look names them); a donkey is \
+             mounted by attack with a carrot on a stick held"
+        ))?;
+        let (at_x, at_y) = self.pos(vehicle);
+        let id = self.unique_id(vehicle);
+        self.leave_chest(blockhead);
+        let args = [at_x as u32, at_y as u32, interaction, RIDE_PATH, id[0], id[1], 0, 0, 0, 0];
+        if self.objc.send(self.c, blockhead, QUEUE, &args) & 0xff == 0 {
+            return Err(format!("the game refused: the blockhead cannot reach the {word} at x={at_x} y={at_y}"));
+        }
+        let waiting = self.objc.send(self.c, blockhead, "actionCount", &[]);
+        Ok(json!({ "queued": true, "action": format!("board the {word}"), "queued_actions": waiting }))
+    }
+
+    /// What the game reads off the accelerometer for whoever rides: how far the device leans, -1 to 1 each way.
+    fn lean_world(&mut self, across: f32, upward: f32) {
+        if let Some([left_right, up_down]) = self.game.tilt {
+            for (ivar, lean) in [(left_right, across), (up_down, upward)] {
+                let at = self.ivar(self.world, ivar);
+                let _ = self.c.mem().write_bytes(at, &lean.to_bits().to_le_bytes());
+            }
+        }
+    }
+
+    fn hold_tilt(&mut self, tilt: Option<Tilt>) {
+        *self.tilt.lock().unwrap_or_else(PoisonError::into_inner) = tilt;
+        self.lean_world(tilt.map_or(0.0, |t| t.across), tilt.map_or(0.0, |t| t.upward));
+    }
+
+    fn steer(&mut self, blockhead: u32, lean: Lean, seconds: u32) -> Result<Value, String> {
+        let Some(ride) = self.riding(blockhead) else {
+            let name = self.name(blockhead);
+            return Err(format!("{name} rides nothing: board a boat, a hand car or a train car with ride first"));
+        };
+        self.game.tilt.ok_or("this build of the game cannot be steered")?;
+        let (across, upward) = match lean {
+            Lean::Left => (-1.0, 0.0),
+            Lean::Right => (1.0, 0.0),
+            Lean::Up => (0.0, 1.0),
+            Lean::Down => (0.0, -1.0),
+            Lean::Stop | Lean::Off => (0.0, 0.0),
+        };
+        // The game steers the ride of the blockhead that is being played.
+        self.watch(blockhead);
+        let until = Instant::now() + Duration::from_secs(u64::from(seconds));
+        let leaning = !matches!(lean, Lean::Stop | Lean::Off);
+        self.hold_tilt(leaning.then_some(Tilt { across, upward, until }));
+        if lean == Lean::Off {
+            self.objc.send(self.c, blockhead, "stopRiding", &[]);
+        }
+        Ok(json!({ "steering": lean.word(), "seconds": seconds, "ride": ride, "status": self.status(blockhead) }))
+    }
+
     /// Pans the camera to a tile, as a player's drag does: the game loads the world around what it shows.
     fn view(&mut self, x: i32, y: i32) -> Value {
         self.objc.send(self.c, self.world, "setFollowingBlockhead:", &[0]);
@@ -1166,6 +1266,8 @@ impl Scene<'_> {
             Command::Inventory { .. } => Ok(self.inventory(blockhead)),
             Command::Go { x, y, .. } => self.go(blockhead, *x, *y),
             Command::View { x, y, .. } => Ok(self.view(*x, *y)),
+            Command::Ride { x, y, .. } => self.ride(blockhead, *x, *y),
+            Command::Steer { lean, seconds, .. } => self.steer(blockhead, *lean, *seconds),
             Command::Act { x, y, .. } => self.act(blockhead, *x, *y),
             Command::Remove { x, y, .. } => self.remove(blockhead, *x, *y),
             Command::Attack { x, y, .. } => self.attack(blockhead, *x, *y),
@@ -1231,6 +1333,7 @@ pub(crate) struct Agent {
     waiting: AtomicBool,
     frames: AtomicU32,
     elsewhere: AtomicU32,
+    tilt: Mutex<Option<Tilt>>,
 }
 
 impl Agent {
@@ -1254,6 +1357,7 @@ impl Agent {
             waiting: AtomicBool::new(true),
             frames: AtomicU32::new(0),
             elsewhere: AtomicU32::new(0),
+            tilt: Mutex::new(None),
         };
         let target = |s: &str| Target::parse(s).expect("valid target");
         let world = agent.world.clone();
@@ -1286,6 +1390,20 @@ impl Agent {
         }
     }
 
+    fn scene<'a>(&'a self, c: &'a mut Cpu, world: u32) -> Scene<'a> {
+        Scene { game: &self.game, objc: &self.objc, c, world, tilt: &self.tilt }
+    }
+
+    /// Holds the lean a `steer` asked for, frame by frame (other input writes the same numbers), until its time is up.
+    fn keep_tilt(&self, scene: &mut Scene) {
+        let held = *self.tilt.lock().unwrap_or_else(PoisonError::into_inner);
+        match held {
+            Some(tilt) if Instant::now() < tilt.until => scene.lean_world(tilt.across, tilt.upward),
+            Some(_) => scene.hold_tilt(None),
+            None => {}
+        }
+    }
+
     /// Runs the commands that arrived since the last frame.
     pub(crate) fn frame(&self, c: &mut Cpu) {
         if self.waiting.load(Ordering::Relaxed) {
@@ -1295,13 +1413,16 @@ impl Agent {
         // The game pauses itself after a while without touches; an agent's commands are not touches.
         if world != 0 && self.frames.fetch_add(1, Ordering::Relaxed) % IDLE_RESET_FRAMES == 0 {
             self.objc.send(c, world, "resetPauseIdleTimer", &[]);
-            self.aim_camera(&mut Scene { game: &self.game, objc: &self.objc, c: &mut *c, world });
+            self.aim_camera(&mut self.scene(c, world));
+        }
+        if world != 0 {
+            self.keep_tilt(&mut self.scene(c, world));
         }
         self.server.inbox().serve(|command| {
             if world == 0 {
                 return Err("no world is open in the game".to_string());
             }
-            Scene { game: &self.game, objc: &self.objc, c: &mut *c, world }.run(command)
+            self.scene(c, world).run(command)
         });
     }
 }

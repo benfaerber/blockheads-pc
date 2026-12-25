@@ -59,6 +59,14 @@ fn commands_reach_the_game() {
     assert!(code == 0 && out.contains("\"times\": 6"), "{out}");
     let (code, out, _) = run(&["--port", &port, "fuel", "7", "8", "1", "4"], "");
     assert!(code == 0 && out.contains("\"added\": 4") && out.contains("\"fuel\": \"item 1\""), "{out}");
+    let (code, out, _) = run(&["--port", &port, "ride", "7", "8"], "");
+    assert!(code == 0 && out.contains("\"boarding\""), "{out}");
+    let (code, out, _) = run(&["--port", &port, "steer", "left", "5"], "");
+    assert!(code == 0 && out.contains("\"steering\": \"left\"") && out.contains("\"seconds\": 5"), "{out}");
+    let (code, out, _) = run(&["--port", &port, "steer", "stop"], "");
+    assert!(code == 0 && out.contains("\"steering\": \"stop\"") && out.contains("\"seconds\": 3"), "{out}");
+    let (code, _, err) = run(&["--port", &port, "steer"], "");
+    assert!(code == 2 && err.contains("needs a direction"), "{err}");
     let (code, out, _) = run(&["--port", &port, "view", "7", "-8"], "");
     assert!(code == 0 && out.contains("\"viewing\""), "{out}");
     let (code, out, _) = run(&["--port", &port, "chest"], "");

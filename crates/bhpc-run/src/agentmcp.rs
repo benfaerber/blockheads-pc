@@ -23,7 +23,7 @@ struct Tool {
     extra: &'static [(&'static str, &'static str)],
 }
 
-const TOOLS: [Tool; 25] = [
+const TOOLS: [Tool; 27] = [
     Tool {
         name: "blockheads",
         about: "List the blockheads that can be steered, with position and state.",
@@ -109,6 +109,24 @@ moves to inventory slot 0, the clothing slot).",
         extra: &[],
     },
     Tool { name: "wake", about: "Wake a sleeping blockhead.", takes_tile: false, extra: &[] },
+    Tool {
+        name: "ride",
+        about: "Board the boat, hand car or train car at a tile (the map of look names them). The blockhead walks \
+there and gets on; status then tells riding. A donkey is mounted by attack with a carrot on a stick held.",
+        takes_tile: true,
+        extra: &[],
+    },
+    Tool {
+        name: "steer",
+        about: "Steer what the blockhead rides, as a phone player does by tilting the device: lean left, right, up \
+or down for some seconds (a boat sails, a hand car is pumped along its rails, a donkey walks), then the ride coasts \
+to a halt. stop ends a lean early; off gets the blockhead off its ride. Check status for where the ride got to.",
+        takes_tile: false,
+        extra: &[
+            ("direction", "left, right, up, down, stop or off."),
+            ("seconds", "How long to lean (default 3, at most 30)."),
+        ],
+    },
     Tool {
         name: "view",
         about: "Turn the game's camera to a tile far from every blockhead, as a player pans there. The game only \
@@ -229,8 +247,9 @@ impl Tool {
             required.extend(["x", "y"]);
         }
         for (name, about) in self.extra {
-            properties[*name] = whole(about);
-            required.extend(["slot", "item"].contains(name).then_some(*name));
+            let kind = if *name == "direction" { "string" } else { "integer" };
+            properties[*name] = json!({ "type": kind, "description": about });
+            required.extend(["slot", "item", "direction"].contains(name).then_some(*name));
         }
         json!({
             "name": self.name,

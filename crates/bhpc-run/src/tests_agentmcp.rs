@@ -48,6 +48,8 @@ fn the_handshake_lists_the_tools() {
         "stop",
         "sleep",
         "wake",
+        "ride",
+        "steer",
         "view",
         "follow",
         "resume",
@@ -64,6 +66,9 @@ fn the_handshake_lists_the_tools() {
     assert_eq!(names, expected);
     let schema = |name: &str| &tools[names.iter().position(|n| *n == name).unwrap()]["inputSchema"];
     assert_eq!(schema("go")["required"], json!(["x", "y"]));
+    assert_eq!(schema("steer")["required"], json!(["direction"]));
+    assert_eq!(schema("steer")["properties"]["direction"]["type"], "string");
+    assert_eq!(schema("steer")["properties"]["seconds"]["type"], "integer");
     assert_eq!(schema("go")["properties"]["wait_seconds"]["type"], "integer");
     assert_eq!(schema("select")["required"], json!(["slot"]));
     assert_eq!(schema("select")["properties"]["inside"]["type"], "integer");

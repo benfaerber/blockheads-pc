@@ -78,6 +78,11 @@ blockhead is not there for `recipes` and `craft`. `view X Y` pans the camera to 
 a few seconds later the place answers, and `craft` of a portal's "teleport here" brings the blockhead there. The
 game's own craft call sends whichever blockhead is being played, so `craft` makes the named one the played one first.
 
+Riding: `ride X Y` boards the boat, hand car or train car the map shows at a tile, `status` then tells `riding`,
+and `steer left|right|up|down [SECONDS]` leans the ride as a phone player tilts the device (`steer stop` ends a
+lean, `steer off` gets the blockhead off). A hand car that runs off the end of its rails comes back as an item.
+Steam trains need fuel of their own, which no command gives yet.
+
 `inventory` tells the `condition` of a used tool or piece of clothing: what is left of it, 1 down to 0 (the game
 counts wear up to 16384 in the item's `dataA`; of a stack the most used one is told).
 

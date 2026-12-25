@@ -299,6 +299,11 @@ Umbrella rules: `../AGENTS.md`.
   not on the blockhead it is given: `craft` switches the played blockhead first. Dynamic objects exist only in
   loaded macro blocks (around blockheads and the camera): `view` = `setFollowingBlockhead:0` + `-[World
   setTranslation:]` (a `Vector2` in tiles) makes a far portal answer `workbenchAtPos:` a few seconds later.
+- Boats and train cars are in no tile: `-[DynamicWorld checkForBoatUnderTap:]` / `checkForTrainCarUnderTap:` (a
+  `Vector2`, tile + 0.5) find them. A tap boards with a queued action (interaction 17 boat, 21 train car, path
+  type 4, the vehicle's id). The ride is steered by `World.moveLeftRightFraction`/`moveUpDownFraction` (-1..1,
+  what `acceleration:` makes of the accelerometer), read for the played blockhead: `steer` writes them every
+  frame until its time is up (`Agent::keep_tilt`), after any other accelerometer feed of that frame.
 - Fuel: `-[Workbench requiresFuel]`, `fuelCount` (the panel stops at 10), `fuelItems`/`fuelItemCount` (an int
   array). The panel's buttons (`-[AddFuelUI fuelButton:]`) call `addToFuelForItem:` and the blockhead's
   `subtractItemsFromInventoryOfType:count:`; `fuel` does the same. An empty burner leaves the craft waiting

@@ -71,6 +71,8 @@ impl FakeGame {
             Command::Craft { item, count, .. } => json!({ "crafting": format!("item {item}"), "times": count }),
             Command::Fuel { item, count, .. } => json!({ "added": count, "fuel": format!("item {item}") }),
             Command::View { x, y, .. } => json!({ "viewing": [x, y] }),
+            Command::Ride { x, y, .. } => json!({ "queued": true, "boarding": [x, y] }),
+            Command::Steer { lean, seconds, .. } => json!({ "steering": lean.word(), "seconds": seconds }),
             Command::Chest { at, .. } => json!({ "chest": "chest", "at": format!("{at:?}"), "contents": [] }),
             Command::Put { slot, inside, count, .. } => json!({ "put": format!("{slot} {inside:?} {count:?}") }),
             Command::Take { slot, count, .. } => json!({ "took": format!("{slot} {count:?}") }),
@@ -140,6 +142,8 @@ fn commands_survive_the_trip_through_json() {
         Command::Craft { who: who.clone(), x: 5, y: 6, item: 2, count: 4 },
         Command::Fuel { who: None, x: 5, y: 6, item: 1, count: 3 },
         Command::View { who: None, x: 5, y: -6 },
+        Command::Ride { who: who.clone(), x: 5, y: 6 },
+        Command::Steer { who: None, lean: crate::agentctl::Lean::Down, seconds: 4 },
         Command::Chest { who: who.clone(), at: None },
         Command::Chest { who: None, at: Some((5, -6)) },
         Command::Put { who: who.clone(), slot: 4, inside: None, count: None },
@@ -171,6 +175,19 @@ fn bad_requests_say_what_is_wrong() {
     assert!(err(json!({ "cmd": "chest", "y": 1 })).contains("\"x\""));
     assert!(err(json!({ "cmd": "put" })).contains("\"slot\""));
     assert!(err(json!({ "cmd": "take", "slot": "first" })).contains("\"slot\""));
+}
+
+#[test]
+fn steering_needs_a_direction_and_limits_its_time() {
+    use crate::agentctl::Lean;
+    let command = |v: Value| Command::from_json(&v);
+    let left = command(json!({ "cmd": "steer", "direction": "left" })).unwrap();
+    assert_eq!(left, Command::Steer { who: None, lean: Lean::Left, seconds: 3 });
+    let off = command(json!({ "cmd": "steer", "direction": "off", "seconds": 500 })).unwrap();
+    assert_eq!(off, Command::Steer { who: None, lean: Lean::Off, seconds: 30 });
+    assert!(command(json!({ "cmd": "steer", "direction": "north" })).unwrap_err().contains("left, right"));
+    assert!(command(json!({ "cmd": "steer" })).is_err());
+    assert!(left.orders());
 }
 
 #[test]

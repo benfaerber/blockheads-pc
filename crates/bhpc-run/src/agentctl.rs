@@ -50,6 +50,8 @@ pub enum Command {
     Craft { who: Option<String>, x: i32, y: i32, item: u32, count: u32 },
     Fuel { who: Option<String>, x: i32, y: i32, item: u32, count: u32 },
     View { who: Option<String>, x: i32, y: i32 },
+    Ride { who: Option<String>, x: i32, y: i32 },
+    Steer { who: Option<String>, lean: Lean, seconds: u32 },
     Chest { who: Option<String>, at: Option<(i32, i32)> },
     Put { who: Option<String>, slot: u32, inside: Option<u32>, count: Option<u32> },
     Take { who: Option<String>, slot: u32, count: Option<u32> },
@@ -86,11 +88,49 @@ impl Fields<'_> {
         Ok(Some((self.number("x")?, self.number("y")?)))
     }
 
+    fn lean(&self) -> Result<Lean, String> {
+        let word = self.object.get("direction").and_then(Value::as_str).unwrap_or_default();
+        Lean::parse(word).ok_or(format!("{} needs a \"direction\": left, right, up, down, stop or off", self.name))
+    }
+
+    fn seconds(&self) -> u32 {
+        let seconds = self.object.get("seconds").and_then(Value::as_u64).unwrap_or(u64::from(STEER_SECONDS));
+        seconds.clamp(1, u64::from(MOST_STEER_SECONDS)) as u32
+    }
+
     fn radius(&self) -> u32 {
         let r = self.object.get("radius").and_then(Value::as_u64).unwrap_or(u64::from(DEFAULT_RADIUS));
         r.clamp(1, u64::from(MAX_RADIUS)) as u32
     }
 }
+
+/// Which way a riding blockhead leans its boat, car or mount (a phone player tilts the device), or `Off` to get off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lean {
+    Left,
+    Right,
+    Up,
+    Down,
+    Stop,
+    Off,
+}
+
+impl Lean {
+    const WORDS: [&'static str; 6] = ["left", "right", "up", "down", "stop", "off"];
+    const ALL: [Lean; 6] = [Lean::Left, Lean::Right, Lean::Up, Lean::Down, Lean::Stop, Lean::Off];
+
+    pub fn parse(word: &str) -> Option<Lean> {
+        Self::WORDS.iter().position(|known| *known == word).map(|at| Self::ALL[at])
+    }
+
+    pub fn word(self) -> &'static str {
+        Self::WORDS[self as usize]
+    }
+}
+
+/// How long a lean is held when the caller names no time, and the longest it may ask for.
+const STEER_SECONDS: u32 = 3;
+const MOST_STEER_SECONDS: u32 = 30;
 
 impl Command {
     pub fn from_json(object: &Value) -> Result<Command, String> {
@@ -103,6 +143,8 @@ impl Command {
             "inventory" => Command::Inventory { who: f.who() },
             "go" => Command::Go { who: f.who(), x: f.number("x")?, y: f.number("y")? },
             "view" => Command::View { who: f.who(), x: f.number("x")?, y: f.number("y")? },
+            "ride" => Command::Ride { who: f.who(), x: f.number("x")?, y: f.number("y")? },
+            "steer" => Command::Steer { who: f.who(), lean: f.lean()?, seconds: f.seconds() },
             "act" => Command::Act { who: f.who(), x: f.number("x")?, y: f.number("y")? },
             "remove" => Command::Remove { who: f.who(), x: f.number("x")?, y: f.number("y")? },
             "attack" => Command::Attack { who: f.who(), x: f.number("x")?, y: f.number("y")? },
@@ -145,6 +187,10 @@ impl Command {
             Command::Inventory { who } => ("inventory", who, json!({})),
             Command::Go { who, x, y } => ("go", who, json!({ "x": x, "y": y })),
             Command::View { who, x, y } => ("view", who, json!({ "x": x, "y": y })),
+            Command::Ride { who, x, y } => ("ride", who, json!({ "x": x, "y": y })),
+            Command::Steer { who, lean, seconds } => {
+                ("steer", who, json!({ "direction": lean.word(), "seconds": seconds }))
+            }
             Command::Act { who, x, y } => ("act", who, json!({ "x": x, "y": y })),
             Command::Remove { who, x, y } => ("remove", who, json!({ "x": x, "y": y })),
             Command::Attack { who, x, y } => ("attack", who, json!({ "x": x, "y": y })),
@@ -194,6 +240,8 @@ impl Command {
                 | Command::Use { .. }
                 | Command::Craft { .. }
                 | Command::Fuel { .. }
+                | Command::Ride { .. }
+                | Command::Steer { .. }
                 | Command::Put { .. }
                 | Command::Take { .. }
                 | Command::Drop { .. }
@@ -222,6 +270,8 @@ impl Command {
             | Command::Craft { who, .. }
             | Command::Fuel { who, .. }
             | Command::View { who, .. }
+            | Command::Ride { who, .. }
+            | Command::Steer { who, .. }
             | Command::Chest { who, .. }
             | Command::Put { who, .. }
             | Command::Take { who, .. }

@@ -13,6 +13,8 @@ pub const USAGE: &str = "usage: bhpc-run agent [--port N] [--blockhead NAME] COM
   look [--radius N]       a map of the tiles around a blockhead
   inventory               what a blockhead carries
   go X Y [--wait [S]]     walk to a tile
+  ride X Y                board the boat, hand car or train car at a tile
+  steer DIR [SECONDS]     lean the ride left, right, up or down for some seconds (default 3), stop, or get off (off)
   view X Y                turn the camera to a far tile so the game loads what stands there (a portal to teleport to)
   act X Y [--wait [S]]    do what a tap on that tile does with the held item (dig, chop, pick, place, open a chest)
   remove X Y [--wait [S]] take up what stands on that tile (a chest, a bench, a bed, a fire), as the game's Remove button does
@@ -100,7 +102,15 @@ impl Cli {
         let verb = plain.left.next().ok_or("no command given")?;
         request["cmd"] = json!(verb);
         match verb.as_str() {
-            "go" | "view" | "act" | "remove" | "attack" | "recipes" | "craft" | "fuel" => {
+            "steer" => {
+                let direction =
+                    plain.left.next().ok_or("steer needs a direction: left, right, up, down, stop or off")?;
+                request["direction"] = json!(direction);
+                if let Some(seconds) = plain.optional::<u32>("SECONDS")? {
+                    request["seconds"] = json!(seconds);
+                }
+            }
+            "go" | "view" | "ride" | "act" | "remove" | "attack" | "recipes" | "craft" | "fuel" => {
                 request["x"] = json!(plain.number::<i32>("X")?);
                 request["y"] = json!(plain.number::<i32>("Y")?);
             }
