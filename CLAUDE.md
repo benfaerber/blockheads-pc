@@ -250,6 +250,9 @@ Umbrella rules: `../AGENTS.md`.
   `currentInteractionTypeForTile:...` chose). `-[World queueBlockheadAIActionToTile:...]` is the game's own idle AI:
   called from the host it queued nothing (its `isAI` actions were refused for the player's blockhead).
 - Try it headless: start a scratch world with `--agent --agent-port N`, then `bhpc-run agent --port N look`.
+- A workbench level's item array ends with the upgrade to the next level (an item no name is known for); the menu
+  leaves out the upgrades of the levels below the bench's own, and so must `recipe_list`: ordering a used one is
+  dropped silently, which looked like "benches cannot pass level 2".
 - Crafting: a workbench's `craftableItems` is one array of `CraftableItem` (`ii[8i][8i]iiiSSi[8i]`, 124 bytes: item,
   count, 8 source items, 8 source counts, ..., seconds at word 19) per level, each ended by a zero item;
   `numberOfCraftableItemsUpToCurrentLevel` is the total. `craft` wraps one in a `CraftableItemObject` and calls

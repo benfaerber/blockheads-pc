@@ -682,6 +682,8 @@ impl Scene<'_> {
         }
     }
 
+    /// What the workbench's menu lists: the items of every level up to its own. Each level's list ends with the
+    /// upgrade to the next level, and the menu leaves out the ones the workbench has already had.
     fn recipe_list(&mut self, workbench: u32) -> Vec<Recipe> {
         let level = self.objc.send(self.c, workbench, "level", &[]).min(Recipe::LEVELS - 1);
         let count = self.objc.send(self.c, workbench, "numberOfCraftableItemsUpToCurrentLevel", &[]).min(Recipe::MOST);
@@ -689,12 +691,20 @@ impl Scene<'_> {
         let mut list = Vec::new();
         for of_level in 0..=level {
             let mut at = self.word(levels + 4 * of_level);
-            while at != 0 && self.word(at) != 0 && (list.len() as u32) < count {
-                list.push(Recipe((0..Recipe::WORDS).map(|w| self.word(at + 4 * w)).collect()));
+            while at != 0 && self.word(at) != 0 {
+                let recipe = Recipe((0..Recipe::WORDS).map(|w| self.word(at + 4 * w)).collect());
+                if of_level == level || !self.is_upgrade(&recipe) {
+                    list.push(recipe);
+                }
                 at += 4 * Recipe::WORDS;
             }
         }
+        list.truncate(count as usize);
         list
+    }
+
+    fn is_upgrade(&mut self, recipe: &Recipe) -> bool {
+        self.item_name(recipe.makes().0).is_none_or(|name| name == "unknown")
     }
 
     /// The player's time crystals: the number in the corner of the screen, which no inventory slot holds.
