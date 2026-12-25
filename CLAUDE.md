@@ -256,6 +256,15 @@ Umbrella rules: `../AGENTS.md`.
   `-[World craftItem:atWorkbench:withBlockhead:count:]`, which walks the blockhead there and shows the progress panel
   like the game's own menu. Baskets are `InventoryItem.subItems`; `countOfInventoryItemsOfType:includeActions:` counts
   through them. `-[UIManager hideAnyHideableUI]` closes panels (`close`).
+- Chests: a tap on a chest queues the tile's interaction (5) with the chest's `uniqueID` as `interactionObjectID`
+  (`-[World useDynamicObjectTappedAtDynamicObject:selectedOption:]`), so `act` passes the id of whatever
+  `interactionObjectAtPos:` finds; on arrival `Blockhead.interactionObject` is the chest and the game shows its panel.
+  `put` and `take` do what the panel's drags do: `-[Chest moveInventoryItemsFromArray:toIndex:count:]` (index -1 lets
+  the chest choose; it takes from the end of the offered array) then
+  `-[Blockhead removeInventoryItemsFromIndex:fromSubIndex:count:]` (sub index -1 outside a basket), and
+  `-[Blockhead addItemToInventory:flash:]` (-1 when full) per item; then `contentsDidChange` and
+  `-[UIManager updateChestUI]`. `hideAnyHideableUI` hides the panel but leaves the blockhead at the chest:
+  `stopAllActions` ends the visit, and a new action queued in the frame of a bare `stopInteracting` was refused.
 - The game opens its pause menu after less than a minute without touches (`World.pauseIdleTimer`); agent commands are
   not touches, so `Agent::frame` calls `resetPauseIdleTimer` every 120 frames. `Blockhead.paused` is true in that menu
   (`game_paused` in `status`); `pauseResumeButtonTapped` leaves it.

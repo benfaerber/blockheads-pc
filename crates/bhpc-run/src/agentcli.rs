@@ -13,7 +13,7 @@ pub const USAGE: &str = "usage: bhpc-run agent [--port N] [--blockhead NAME] COM
   look [--radius N]       a map of the tiles around a blockhead
   inventory               what a blockhead carries
   go X Y [--wait [S]]     walk to a tile
-  act X Y [--wait [S]]    do what a tap on that tile does with the held item (dig, chop, pick, place)
+  act X Y [--wait [S]]    do what a tap on that tile does with the held item (dig, chop, pick, place, open a chest)
   select SLOT [INSIDE]    hold the item of an inventory slot, or of a place inside the basket in that slot
   use                     use the held item on the blockhead itself (eat the held food)
   stop                    drop everything the blockhead was told to do
@@ -24,6 +24,10 @@ pub const USAGE: &str = "usage: bhpc-run agent [--port N] [--blockhead NAME] COM
   close                   close the panels the game has open on the screen
   recipes X Y             what the workbench (or portal) at that tile makes, and what each item needs
   craft X Y ITEM [COUNT]  make an item of that list at the workbench (the blockhead walks there first)
+  chest [X Y]             what is in the chest at that tile, or in the chest the blockhead has open
+  put SLOT [COUNT] [--inside PLACE]
+                          move items of an inventory slot (or of a place in its basket) into the open chest
+  take SLOT [COUNT]       move items of a slot of the open chest into the inventory
   wait [--wait S]         wait until the blockhead has nothing left to do
   mcp                     serve these commands as MCP tools on stdin/stdout
 The game must run with \"AI control\" switched on (bhpc-run --agent).";
@@ -48,6 +52,13 @@ impl Words<'_> {
         self.left.next().and_then(|v| v.parse().ok()).ok_or(format!("{what} needs a whole number"))
     }
 
+    fn optional<T: std::str::FromStr>(&mut self, what: &str) -> Result<Option<T>, String> {
+        if self.left.as_slice().is_empty() {
+            return Ok(None);
+        }
+        self.number(what).map(Some)
+    }
+
     fn seconds(&mut self) -> u64 {
         match self.left.as_slice().first().and_then(|v| v.parse().ok()) {
             Some(seconds) => {
@@ -69,6 +80,7 @@ impl Cli {
             match word.as_str() {
                 "--port" => port = words.number("--port")?,
                 "--radius" => request["radius"] = json!(words.number::<u32>("--radius")?),
+                "--inside" => request["inside"] = json!(words.number::<u32>("--inside")?),
                 "--wait" => request["wait_seconds"] = json!(words.seconds()),
                 "--blockhead" | "-b" => {
                     request["blockhead"] = json!(words.left.next().ok_or("--blockhead needs a name")?)
@@ -85,18 +97,27 @@ impl Cli {
                 request["x"] = json!(plain.number::<i32>("X")?);
                 request["y"] = json!(plain.number::<i32>("Y")?);
             }
-            "select" => {
-                request["slot"] = json!(plain.number::<u32>("SLOT")?);
-                if !plain.left.as_slice().is_empty() {
-                    request["inside"] = json!(plain.number::<u32>("INSIDE")?);
+            "chest" => {
+                if let Some(x) = plain.optional::<i32>("X")? {
+                    request["x"] = json!(x);
+                    request["y"] = json!(plain.number::<i32>("Y")?);
                 }
             }
+            "select" => {
+                request["slot"] = json!(plain.number::<u32>("SLOT")?);
+                if let Some(place) = plain.optional::<u32>("INSIDE")? {
+                    request["inside"] = json!(place);
+                }
+            }
+            "put" | "take" => request["slot"] = json!(plain.number::<u32>("SLOT")?),
             _ => {}
         }
         if verb == "craft" {
             request["item"] = json!(plain.number::<u32>("ITEM")?);
-            if !plain.left.as_slice().is_empty() {
-                request["count"] = json!(plain.number::<u32>("COUNT")?);
+        }
+        if ["craft", "put", "take"].contains(&verb.as_str()) {
+            if let Some(count) = plain.optional::<u32>("COUNT")? {
+                request["count"] = json!(count);
             }
         }
         if let Some(extra) = plain.left.next() {

@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 pub const DEFAULT_PORT: u16 = 47651;
 pub const DEFAULT_RADIUS: u32 = 8;
 pub const MAX_RADIUS: u32 = 24;
-pub const MAX_CRAFT_COUNT: u32 = 99;
+pub const MAX_COUNT: u32 = 99;
 const MAX_WAIT: u64 = 600;
 
 /// The port of `--agent-port N`, else the default one.
@@ -46,6 +46,9 @@ pub enum Command {
     Close { who: Option<String> },
     Recipes { who: Option<String>, x: i32, y: i32 },
     Craft { who: Option<String>, x: i32, y: i32, item: u32, count: u32 },
+    Chest { who: Option<String>, at: Option<(i32, i32)> },
+    Put { who: Option<String>, slot: u32, inside: Option<u32>, count: Option<u32> },
+    Take { who: Option<String>, slot: u32, count: Option<u32> },
 }
 
 struct Fields<'a> {
@@ -67,8 +70,15 @@ impl Fields<'_> {
         self.object.get("inside").and_then(Value::as_u64).map(|place| place.min(u64::from(u8::MAX)) as u32)
     }
 
-    fn count(&self) -> u32 {
-        self.object.get("count").and_then(Value::as_u64).unwrap_or(1).clamp(1, u64::from(MAX_CRAFT_COUNT)) as u32
+    fn amount(&self) -> Option<u32> {
+        self.object.get("count").and_then(Value::as_u64).map(|n| n.clamp(1, u64::from(MAX_COUNT)) as u32)
+    }
+
+    fn tile(&self) -> Result<Option<(i32, i32)>, String> {
+        if self.object.get("x").is_none() && self.object.get("y").is_none() {
+            return Ok(None);
+        }
+        Ok(Some((self.number("x")?, self.number("y")?)))
     }
 
     fn radius(&self) -> u32 {
@@ -102,8 +112,11 @@ impl Command {
                 x: f.number("x")?,
                 y: f.number("y")?,
                 item: f.number("item")?,
-                count: f.count(),
+                count: f.amount().unwrap_or(1),
             },
+            "chest" => Command::Chest { who: f.who(), at: f.tile()? },
+            "put" => Command::Put { who: f.who(), slot: f.number("slot")?, inside: f.inside(), count: f.amount() },
+            "take" => Command::Take { who: f.who(), slot: f.number("slot")?, count: f.amount() },
             other => return Err(format!("unknown command \"{other}\"")),
         })
     }
@@ -131,6 +144,12 @@ impl Command {
             Command::Craft { who, x, y, item, count } => {
                 ("craft", who, json!({ "x": x, "y": y, "item": item, "count": count }))
             }
+            Command::Chest { who, at: None } => ("chest", who, json!({})),
+            Command::Chest { who, at: Some((x, y)) } => ("chest", who, json!({ "x": x, "y": y })),
+            Command::Put { who, slot, inside, count } => {
+                ("put", who, json!({ "slot": slot, "inside": inside, "count": count }))
+            }
+            Command::Take { who, slot, count } => ("take", who, json!({ "slot": slot, "count": count })),
         };
         object["cmd"] = json!(name);
         if let Some(who) = who {
@@ -156,7 +175,10 @@ impl Command {
             | Command::Resume { who }
             | Command::Close { who }
             | Command::Recipes { who, .. }
-            | Command::Craft { who, .. } => who.as_deref(),
+            | Command::Craft { who, .. }
+            | Command::Chest { who, .. }
+            | Command::Put { who, .. }
+            | Command::Take { who, .. } => who.as_deref(),
         }
     }
 }

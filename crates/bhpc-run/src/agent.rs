@@ -35,6 +35,10 @@ const MOVE: u32 = 0;
 const DIG: u32 = 1;
 const PLACE: u32 = 3;
 const PUT_DOWN: u32 = 2;
+const USE_OBJECT: u32 = 5;
+/// The chest type of the portal chest, whose things live on the game's servers, and the game's "no slot" (-1).
+const PORTAL_CHEST: u32 = 4;
+const NO_SLOT: u32 = u32::MAX;
 
 /// The game's functions and instance variables the commands need.
 struct Game {
@@ -43,6 +47,7 @@ struct Game {
     pos: u32,
     dynamic_world: u32,
     is_net: u32,
+    unique_id: u32,
     tile_is_solid: u32,
     item_name: Option<u32>,
     class_name: Option<u32>,
@@ -58,6 +63,7 @@ impl Game {
             pos: need("OBJC_IVAR_$_DynamicObject.pos")?,
             dynamic_world: need("OBJC_IVAR_$_World.dynamicWorld")?,
             is_net: need("OBJC_IVAR_$_DynamicObject.isNet")?,
+            unique_id: need("OBJC_IVAR_$_DynamicObject.uniqueID")?,
             tile_is_solid: need("_Z11tileIsSolidP4Tile")?,
             item_name: app_base.map(|base| base + crate::items::NAME_FUNCS[0]),
             class_name: export("NSStringFromClass"),
@@ -177,11 +183,13 @@ impl Scene<'_> {
         let busy = self.flag(blockhead, "interacting") || self.flag(blockhead, "moving");
         let held = self.objc.send(self.c, blockhead, "heldItemType", &[]);
         let dynamic_world = self.dynamic_world();
+        let at_chest = self.using_chest(blockhead).is_some();
         json!({
             "name": self.name(blockhead),
             "x": x,
             "y": y,
-            "idle": actions == 0 && !busy,
+            "idle": at_chest || (actions == 0 && !busy),
+            "chest_open": at_chest,
             "queued_actions": actions,
             "asleep": self.flag(blockhead, "asleep"),
             "crafting": self.flag(blockhead, "isCraftingAtAnyWorkbench"),
@@ -206,13 +214,26 @@ impl Scene<'_> {
         self.item_name(item)
     }
 
+    /// The name of the chest, workbench or other thing that stands in a tile.
+    fn standing(&mut self, x: i32, y: i32) -> Option<String> {
+        let dynamic_world = self.dynamic_world();
+        let at = [x as u32, y as u32];
+        let object = match self.objc.send(self.c, dynamic_world, "interactionObjectAtPos:", &at) {
+            0 => self.objc.send(self.c, dynamic_world, "workbenchAtPos:", &at),
+            object => object,
+        };
+        let title = self.objc.send(self.c, object, "title", &[]);
+        Some(self.objc.string(self.c, title).to_lowercase()).filter(|text| !text.is_empty())
+    }
+
     /// What a tile is, in words: the block, what it holds (ore, a tree, a plant) and whether it can be walked through.
     fn describe(&mut self, tile: u32, x: i32, y: i32) -> String {
         let bytes = self.c.mem().read_bytes(tile, TILE_SIZE).unwrap_or_default();
         let (kind, contents) = (bytes.first().copied().unwrap_or(0), bytes.get(TILE_CONTENTS).copied().unwrap_or(0));
         let solid = self.c.call(self.game.tile_is_solid, &[tile]).is_ok_and(|r| r.r0 & 0xff != 0);
-        let held =
-            Some(contents).filter(|c| *c != 0).map(|c| self.tile_item(tile, x, y).unwrap_or(format!("contents {c}")));
+        let held = Some(contents)
+            .filter(|c| *c != 0)
+            .map(|c| self.tile_item(tile, x, y).or_else(|| self.standing(x, y)).unwrap_or(format!("contents {c}")));
         let block = self.with_scratch(TILE_SIZE, |scene, copy| {
             let mut plain = bytes.clone();
             plain.iter_mut().skip(TILE_CONTENTS).take(1).for_each(|b| *b = 0);
@@ -346,8 +367,21 @@ impl Scene<'_> {
             .ok_or(format!("the tile at x={x} y={y} is not loaded (too far away?)"))
     }
 
+    /// The id of the chest, door or other thing that stands in a tile; the game's taps name it when they use one.
+    fn object_id(&mut self, x: i32, y: i32) -> [u32; 2] {
+        let dynamic_world = self.dynamic_world();
+        match self.objc.send(self.c, dynamic_world, "interactionObjectAtPos:", &[x as u32, y as u32]) {
+            0 => [0, 0],
+            object => {
+                let at = self.ivar(object, self.game.unique_id);
+                [self.word(at), self.word(at + 4)]
+            }
+        }
+    }
+
     fn queue(&mut self, blockhead: u32, x: i32, y: i32, interaction: u32) -> Result<Value, String> {
-        let args = [x as u32, y as u32, interaction, 0, 0, 0, 0, 0, 0, 0];
+        let object = if interaction == MOVE { [0, 0] } else { self.object_id(x, y) };
+        let args = [x as u32, y as u32, interaction, 0, object[0], object[1], 0, 0, 0, 0];
         if self.objc.send(self.c, blockhead, QUEUE, &args) & 0xff == 0 {
             return Err(format!("the game refused: nothing to do at x={x} y={y}, or the blockhead cannot reach it"));
         }
@@ -356,6 +390,7 @@ impl Scene<'_> {
             DIG => "dig or harvest".to_string(),
             PLACE => "place the held block".to_string(),
             PUT_DOWN => "put the held item down".to_string(),
+            USE_OBJECT => "open or use what stands there".to_string(),
             other => format!("interaction {other}"),
         };
         let waiting = self.objc.send(self.c, blockhead, "actionCount", &[]);
@@ -364,6 +399,7 @@ impl Scene<'_> {
 
     fn go(&mut self, blockhead: u32, x: i32, y: i32) -> Result<Value, String> {
         self.loaded_tile(x, y)?;
+        self.leave_chest(blockhead);
         self.queue(blockhead, x, y, MOVE)
     }
 
@@ -379,6 +415,10 @@ impl Scene<'_> {
         if interaction == MOVE {
             return Err(format!("there is nothing to do at x={x} y={y} with the held item (use go to walk there)"));
         }
+        if self.using_chest(blockhead).is_some_and(|chest| self.pos(chest) == (x, y)) {
+            return Ok(json!({ "queued": false, "action": "this chest is open already" }));
+        }
+        self.leave_chest(blockhead);
         self.queue(blockhead, x, y, interaction)
     }
 
@@ -476,12 +516,134 @@ impl Scene<'_> {
             return Err(format!("the blockhead does not carry what this needs: {}", told["needs"]));
         }
         let class = self.game.craftable_class.ok_or("this build of the game has no CraftableItemObject")?;
+        self.leave_chest(blockhead);
         let object = self.objc.send(self.c, class, "alloc", &[]);
         let object = self.objc.send(self.c, object, "initWithCraftableItem:", &recipe.0);
         let args = [object, workbench, blockhead, count];
         self.objc.send(self.c, self.world, "craftItem:atWorkbench:withBlockhead:count:", &args);
         self.objc.send(self.c, object, "release", &[]);
         Ok(json!({ "crafting": told["makes"], "times": count, "status": self.status(blockhead) }))
+    }
+
+    fn is_chest(&mut self, object: u32) -> bool {
+        let class = self.objc.class(self.c, "Chest");
+        object != 0 && class != 0 && self.objc.send(self.c, object, "isKindOfClass:", &[class]) & 0xff != 0
+    }
+
+    fn chest_at(&mut self, x: i32, y: i32) -> Result<u32, String> {
+        let dynamic_world = self.dynamic_world();
+        let object = self.objc.send(self.c, dynamic_world, "interactionObjectAtPos:", &[x as u32, y as u32]);
+        Some(object).filter(|o| self.is_chest(*o)).ok_or(format!("there is no chest at x={x} y={y}"))
+    }
+
+    /// The chest whose panel the blockhead has open: the only one the game lets a player move things in and out of.
+    fn using_chest(&mut self, blockhead: u32) -> Option<u32> {
+        let object = self.objc.send(self.c, blockhead, "interactionObject", &[]);
+        Some(object).filter(|o| self.is_chest(*o))
+    }
+
+    fn open_chest(&mut self, blockhead: u32) -> Result<u32, String> {
+        let Some(chest) = self.using_chest(blockhead) else {
+            let name = self.name(blockhead);
+            return Err(format!("{name} has no chest open: act on the chest's tile and wait, then try again"));
+        };
+        if self.objc.send(self.c, chest, "chestType", &[]) == PORTAL_CHEST {
+            return Err("the portal chest cannot be steered".to_string());
+        }
+        Ok(chest)
+    }
+
+    /// Ends a visit to a chest the way a tap elsewhere does; the game closes the chest's panel with it.
+    fn leave_chest(&mut self, blockhead: u32) {
+        if self.using_chest(blockhead).is_some() {
+            self.objc.send(self.c, blockhead, "stopAllActions", &[]);
+        }
+    }
+
+    fn chest(&mut self, blockhead: u32, chest: u32) -> Value {
+        let slots = self.objc.send(self.c, chest, "inventoryItems", &[]);
+        let title = self.objc.send(self.c, chest, "title", &[]);
+        let (x, y) = self.pos(chest);
+        json!({
+            "chest": self.objc.string(self.c, title).to_lowercase(),
+            "x": x,
+            "y": y,
+            "open": self.using_chest(blockhead) == Some(chest),
+            "slots": self.objc.send(self.c, slots, "count", &[]),
+            "contents": self.stacks(slots),
+        })
+    }
+
+    fn chest_changed(&mut self, chest: u32) {
+        self.objc.send(self.c, chest, "contentsDidChange", &[]);
+        let ui = self.objc.send(self.c, self.world, "uiManager", &[]);
+        self.objc.send(self.c, ui, "updateChestUI", &[]);
+    }
+
+    fn stack_name(&mut self, stack: u32) -> String {
+        let first = self.objc.send(self.c, stack, "lastObject", &[]);
+        let item = self.objc.send(self.c, first, "itemType", &[]);
+        self.item_name(item).unwrap_or(format!("item {item}"))
+    }
+
+    /// What a drag from the inventory onto the chest panel does: the chest takes what it has room for from the end of
+    /// the offered items (`moveInventoryItemsFromArray:toIndex:count:`), then the blockhead gives up that many from
+    /// the end of the slot.
+    fn put(&mut self, blockhead: u32, slot: u32, inside: Option<u32>, count: Option<u32>) -> Result<Value, String> {
+        let chest = self.open_chest(blockhead)?;
+        let slots = self.objc.send(self.c, blockhead, "inventoryItems", &[]);
+        let mut stack = self.array(slots).get(slot as usize).copied().unwrap_or(0);
+        if let Some(place) = inside {
+            let basket = self.objc.send(self.c, stack, "lastObject", &[]);
+            let within = self.objc.send(self.c, basket, "subItems", &[]);
+            stack = self.array(within).get(place as usize).copied().unwrap_or(0);
+        }
+        let items = self.array(stack);
+        if items.is_empty() {
+            return Err(format!("there is nothing in slot {slot} to put away (see inventory)"));
+        }
+        let name = self.stack_name(stack);
+        let wanted = count.map_or(items.len(), |n| (n as usize).min(items.len()));
+        let class = self.objc.class(self.c, "NSMutableArray");
+        let offered = self.objc.send(self.c, class, "array", &[]);
+        for item in &items[items.len() - wanted..] {
+            self.objc.send(self.c, offered, "addObject:", &[*item]);
+        }
+        let args = [offered, NO_SLOT, wanted as u32];
+        let moved = self.objc.send(self.c, chest, "moveInventoryItemsFromArray:toIndex:count:", &args);
+        if moved == 0 || moved > wanted as u32 {
+            return Err(format!("the chest took no {name}: it is full, or it does not hold such things"));
+        }
+        let args = [slot, inside.unwrap_or(NO_SLOT), moved];
+        self.objc.send(self.c, blockhead, "removeInventoryItemsFromIndex:fromSubIndex:count:", &args);
+        self.chest_changed(chest);
+        Ok(json!({ "put": name, "count": moved, "chest": self.chest(blockhead, chest) }))
+    }
+
+    /// What a drag from the chest panel onto the inventory does: each item goes where `addItemToInventory:` puts it.
+    fn take(&mut self, blockhead: u32, slot: u32, count: Option<u32>) -> Result<Value, String> {
+        let chest = self.open_chest(blockhead)?;
+        let slots = self.objc.send(self.c, chest, "inventoryItems", &[]);
+        let stack = self.array(slots).get(slot as usize).copied().unwrap_or(0);
+        let held = self.objc.send(self.c, stack, "count", &[]);
+        if held == 0 {
+            return Err(format!("chest slot {slot} is empty (see chest)"));
+        }
+        let name = self.stack_name(stack);
+        let mut moved = 0;
+        while moved < count.unwrap_or(held).min(held) {
+            let item = self.objc.send(self.c, stack, "lastObject", &[]);
+            if self.objc.send(self.c, blockhead, "addItemToInventory:flash:", &[item, 1]) == NO_SLOT {
+                break;
+            }
+            self.objc.send(self.c, stack, "removeLastObject", &[]);
+            moved += 1;
+        }
+        if moved == 0 {
+            return Err(format!("{} has no room for {name}", self.name(blockhead)));
+        }
+        self.chest_changed(chest);
+        Ok(json!({ "took": name, "count": moved, "chest": self.chest(blockhead, chest) }))
     }
 
     fn sleep(&mut self, blockhead: u32) -> Result<Value, String> {
@@ -524,12 +686,23 @@ impl Scene<'_> {
             }
             Command::Sleep { .. } => self.sleep(blockhead),
             Command::Close { .. } => {
+                self.leave_chest(blockhead);
                 let ui = self.objc.send(self.c, self.world, "uiManager", &[]);
                 self.objc.send(self.c, ui, "hideAnyHideableUI", &[]);
                 Ok(self.status(blockhead))
             }
             Command::Recipes { x, y, .. } => self.recipes(blockhead, *x, *y),
             Command::Craft { x, y, item, count, .. } => self.craft(blockhead, *x, *y, *item, *count),
+            Command::Chest { at: Some((x, y)), .. } => {
+                let chest = self.chest_at(*x, *y)?;
+                Ok(self.chest(blockhead, chest))
+            }
+            Command::Chest { at: None, .. } => {
+                let chest = self.open_chest(blockhead)?;
+                Ok(self.chest(blockhead, chest))
+            }
+            Command::Put { slot, inside, count, .. } => self.put(blockhead, *slot, *inside, *count),
+            Command::Take { slot, count, .. } => self.take(blockhead, *slot, *count),
             Command::Wake { .. } => {
                 self.objc.send(self.c, blockhead, "wakeUp", &[]);
                 Ok(self.status(blockhead))

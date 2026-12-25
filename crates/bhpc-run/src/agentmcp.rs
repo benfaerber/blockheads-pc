@@ -12,8 +12,9 @@ const INSTRUCTIONS: &str = "Steers blockheads in a running game of The Blockhead
 switched on). The world is a grid of tiles: x grows to the right, y grows upward. A blockhead stands in the tile at \
 its x/y; the ground is the tile below. Use look to see the tiles around a blockhead, go to walk, act to do what a \
 tap on a tile does with the held item (dig a block, chop a tree, pick something up, place the held block), select to \
-hold another inventory item. Workbenches make things: recipes lists what one makes and craft makes it. Blockheads take time: pass wait_seconds to \
-go and act, or call wait, then look again.";
+hold another inventory item. Workbenches make things: recipes lists what one makes and craft makes it. Chests store \
+things: act on a chest's tile to open it, then chest, put and take. Blockheads take time: pass wait_seconds to go and \
+act, or call wait, then look again.";
 
 struct Tool {
     name: &'static str,
@@ -22,7 +23,7 @@ struct Tool {
     extra: &'static [(&'static str, &'static str)],
 }
 
-const TOOLS: [Tool; 17] = [
+const TOOLS: [Tool; 20] = [
     Tool {
         name: "blockheads",
         about: "List the blockheads that can be steered, with position and state.",
@@ -46,7 +47,7 @@ const TOOLS: [Tool; 17] = [
     Tool {
         name: "act",
         about: "Do what a tap on a tile does with the held item: dig a block, chop a tree, pick fruit, place the held \
-block. The blockhead walks there first.",
+block, open the chest that stands there. The blockhead walks there first.",
         takes_tile: true,
         extra: &[],
     },
@@ -104,6 +105,33 @@ check status and the inventory afterwards.",
         extra: &[
             ("item", "The item's number in the list recipes printed."),
             ("count", "How many times to make it (default 1)."),
+        ],
+    },
+    Tool {
+        name: "chest",
+        about: "What a chest holds, by chest slot: the chest at a tile (look lists chests under objects), or without \
+x and y the chest the blockhead has open.",
+        takes_tile: false,
+        extra: &[("x", "The chest's x."), ("y", "The chest's y.")],
+    },
+    Tool {
+        name: "put",
+        about: "Move items from the inventory into the chest the blockhead has open (open it with act on its tile \
+and wait). The chest stacks them with the same kind or uses a free slot.",
+        takes_tile: false,
+        extra: &[
+            ("slot", "The inventory slot, counted from 0."),
+            ("count", "How many items to move (default: all of them)."),
+            ("inside", "When that slot holds a basket: the place inside it whose items to move, counted from 0."),
+        ],
+    },
+    Tool {
+        name: "take",
+        about: "Move items from the chest the blockhead has open into its inventory.",
+        takes_tile: false,
+        extra: &[
+            ("slot", "The chest slot, counted from 0 (see chest)."),
+            ("count", "How many items to move (default: all of them)."),
         ],
     },
     Tool {

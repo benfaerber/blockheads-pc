@@ -51,6 +51,9 @@ fn the_handshake_lists_the_tools() {
         "close",
         "recipes",
         "craft",
+        "chest",
+        "put",
+        "take",
         "wait",
     ];
     assert_eq!(names, expected);
@@ -61,6 +64,12 @@ fn the_handshake_lists_the_tools() {
     assert_eq!(schema("select")["properties"]["inside"]["type"], "integer");
     assert_eq!(schema("craft")["required"], json!(["x", "y", "item"]));
     assert_eq!(schema("recipes")["required"], json!(["x", "y"]));
+    assert_eq!(schema("chest")["required"], json!([]));
+    assert_eq!(schema("chest")["properties"]["x"]["type"], "integer");
+    assert_eq!(schema("put")["required"], json!(["slot"]));
+    assert_eq!(schema("put")["properties"]["inside"]["type"], "integer");
+    assert_eq!(schema("take")["required"], json!(["slot"]));
+    assert_eq!(schema("take")["properties"]["count"]["type"], "integer");
     assert_eq!(schema("look")["required"], json!([]));
     assert_eq!(schema("look")["properties"]["radius"]["type"], "integer");
     assert_eq!(schema("stop")["properties"].as_object().unwrap().len(), 1);

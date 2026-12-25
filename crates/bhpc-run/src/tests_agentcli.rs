@@ -23,6 +23,12 @@ fn bad_command_lines_print_the_usage() {
         (&["craft", "1", "2"], "ITEM needs a whole number"),
         (&["craft", "1", "2", "0", "lots"], "COUNT needs a whole number"),
         (&["recipes", "1"], "Y needs a whole number"),
+        (&["chest", "1"], "Y needs a whole number"),
+        (&["chest", "here"], "X needs a whole number"),
+        (&["put"], "SLOT needs a whole number"),
+        (&["put", "2", "all"], "COUNT needs a whole number"),
+        (&["put", "2", "--inside"], "--inside needs a whole number"),
+        (&["take", "2", "3", "4"], "unexpected \"4\""),
         (&["look", "around"], "unexpected \"around\""),
         (&["fly"], "unknown command \"fly\""),
     ] {
@@ -51,6 +57,18 @@ fn commands_reach_the_game() {
     assert!(code == 0 && out.contains("\"crafting\": \"item 2\"") && out.contains("\"times\": 1"), "{out}");
     let (code, out, _) = run(&["--port", &port, "craft", "7", "8", "2", "6"], "");
     assert!(code == 0 && out.contains("\"times\": 6"), "{out}");
+    let (code, out, _) = run(&["--port", &port, "chest"], "");
+    assert!(code == 0 && out.contains("\"at\": \"None\""), "{out}");
+    let (code, out, _) = run(&["--port", &port, "chest", "7", "-8"], "");
+    assert!(code == 0 && out.contains("\"at\": \"Some((7, -8))\""), "{out}");
+    let (code, out, _) = run(&["--port", &port, "put", "4"], "");
+    assert!(code == 0 && out.contains("\"put\": \"4 None None\""), "{out}");
+    let (code, out, _) = run(&["--port", &port, "put", "3", "10", "--inside", "1"], "");
+    assert!(code == 0 && out.contains("\"put\": \"3 Some(1) Some(10)\""), "{out}");
+    let (code, out, _) = run(&["--port", &port, "take", "0"], "");
+    assert!(code == 0 && out.contains("\"took\": \"0 None\""), "{out}");
+    let (code, out, _) = run(&["--port", &port, "take", "5", "2"], "");
+    assert!(code == 0 && out.contains("\"took\": \"5 Some(2)\""), "{out}");
     game.keep_busy(1);
     let (code, out, _) = run(&["--port", &port, "act", "3", "4", "--wait", "5"], "");
     assert!(code == 0 && out.contains("\"queued\": true") && out.contains("\"idle\": true"), "{out}");

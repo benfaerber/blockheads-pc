@@ -28,6 +28,11 @@ bhpc-run agent close                      # close the panels the game has open o
 bhpc-run agent select 3 1                 # hold what lies in place 1 of the basket in slot 3
 bhpc-run agent recipes 14430 518          # what the workbench (or the portal) at that tile makes
 bhpc-run agent craft 14430 518 0 --wait   # make item 0 of that list; the blockhead walks there first
+bhpc-run agent chest 14436 518            # what the chest at that tile holds
+bhpc-run agent act 14436 518 --wait       # open that chest: the blockhead walks there and the chest panel opens
+bhpc-run agent put 4                      # move everything in inventory slot 4 into the open chest
+bhpc-run agent put 3 10 --inside 1        # move 10 items from place 1 of the basket in slot 3
+bhpc-run agent take 0 5                   # move 5 items of chest slot 0 into the inventory
 ```
 
 A blockhead gets tired: every dig, chop and placed block costs energy, and one whose `energy` (in `status`) is near 0
@@ -45,6 +50,14 @@ for money, and recipes that cost time crystals, are listed but cannot be made th
 
 Baskets: what a blockhead digs up often lands in the basket it carries. `inventory` shows a basket's places under
 `inside`; `select SLOT PLACE` holds one of them, and recipes count what is in baskets.
+
+Chests: `look` lists them under `objects`, and `chest X Y` tells what one holds, slot by slot, without walking
+there. Moving things needs the chest open, as in the game: `act` on its tile walks the blockhead there and opens
+the chest panel (`chest_open` in `status`, and `idle` is true again so `--wait` returns). `put` moves items of an
+inventory slot into the open chest, which stacks them with the same kind or uses a free slot; `take` moves items of
+a chest slot into the inventory, where the game puts them as it does for anything picked up. Without a count both
+move the whole stack. A full chest or inventory takes what fits and the answer says how many moved. `close`, `go`,
+`craft` or `act` on another tile ends the visit and closes the panel. The portal chest is not steered.
 
 `--blockhead NAME` picks a blockhead by name (default: the one being played, or the only one); `--port N` matches
 the game's `--agent-port N` (default 47651). Exit code 1 and a message when the game refuses (tile out of reach,
@@ -77,7 +90,7 @@ For Claude Code: `claude mcp add blockheads -- bhpc-run agent mcp`. The tools ar
 
 ## Limits
 
-- Chests and trading are not steered yet, and items cannot be moved between inventory slots. A blockhead does not
-  open the game's menus.
+- Trading and the portal chest are not steered, and items cannot be moved between inventory slots or between the
+  slots of one chest. A blockhead does not open the game's menus.
 - Tested in single-player worlds. On a server the game sends the same requests a tap would, and the server decides.
 - Tile names depend on the game build (1.7.6); other builds show ids.
