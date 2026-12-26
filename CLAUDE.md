@@ -352,6 +352,9 @@ Umbrella rules: `../AGENTS.md`.
 - A rail's `currentConfiguration` is its shape (`-[Rail updateRailConfiguration]`): 5/2 a slope up to the east/west
   (the next tile that way is solid, or a rail lies one up), 7/4 the same with a level rail on the other side, the
   rest level. Tile byte 0xb is 98 where a rail lies. A car that leaves a track's end becomes a dropped item.
+- `-[UIManager hideSleepUIForBlockhead:]` (a sleeper woke) puts `blockheadUI` on the screen with that blockhead;
+  it stayed over the picture until a `close`. `Scene::hide_panels_of_the_woken` hides it (`setDisplayed:`) for
+  the blockheads `sleep` put to bed, for two seconds of frames after each woke.
 - Time crystals are no inventory item: `[[CrystalManager instance] amount]` is the count on the screen, and
   `-[World craftItem:atWorkbench:withBlockhead:count:]` takes a recipe's crystals from it by itself.
 - What the screen tells a player: `-[World currentTipText]` is the line at the top (`[TipManager instance]`'s

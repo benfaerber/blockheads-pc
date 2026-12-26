@@ -427,6 +427,19 @@ impl Dealing {
     }
 }
 
+/// A blockhead that `sleep` put to bed. When its sleep panel goes, the game puts the blockhead's own panel on the
+/// screen, as for a player who tapped the blockhead to send it to sleep; no command of an agent is the tap that
+/// takes it away again, so it is hidden for a moment after the blockhead woke.
+#[derive(Clone, Copy)]
+struct Sleeper {
+    blockhead: u32,
+    frames_awake: u32,
+}
+
+impl Sleeper {
+    const WATCHED_AWAKE: u32 = 120;
+}
+
 /// The open world during one frame.
 struct Scene<'a> {
     game: &'a Game,
@@ -435,6 +448,7 @@ struct Scene<'a> {
     world: u32,
     tilt: &'a Mutex<Option<Tilt>>,
     dealing: &'a Mutex<Option<Dealing>>,
+    sleepers: &'a Mutex<Vec<Sleeper>>,
     vm: &'a Vm,
 }
 
@@ -2137,7 +2151,36 @@ impl Scene<'_> {
             }
             self.objc.send(self.c, blockhead, "sleepOnSpotIfPossible", &[]);
         }
+        let mut sleepers = self.sleepers.lock().unwrap_or_else(PoisonError::into_inner);
+        sleepers.retain(|sleeper| sleeper.blockhead != blockhead);
+        sleepers.push(Sleeper { blockhead, frames_awake: 0 });
+        drop(sleepers);
         Ok(self.status(blockhead))
+    }
+
+    fn hide_panels_of_the_woken(&mut self) {
+        let sleepers = self.sleepers.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if sleepers.is_empty() {
+            return;
+        }
+        let here = self.blockheads();
+        let ui = self.objc.send(self.c, self.world, "uiManager", &[]);
+        let panel = self.objc.send(self.c, ui, "blockheadUI", &[]);
+        let mut watched = Vec::new();
+        for mut sleeper in sleepers.into_iter().filter(|sleeper| here.contains(&sleeper.blockhead)) {
+            if !self.flag(sleeper.blockhead, "asleep") {
+                sleeper.frames_awake += 1;
+                let shown = self.flag(panel, "displayed")
+                    && self.objc.send(self.c, panel, "blockhead", &[]) == sleeper.blockhead;
+                if shown {
+                    self.objc.send(self.c, panel, "setDisplayed:", &[0]);
+                }
+            }
+            if sleeper.frames_awake < Sleeper::WATCHED_AWAKE {
+                watched.push(sleeper);
+            }
+        }
+        *self.sleepers.lock().unwrap_or_else(PoisonError::into_inner) = watched;
     }
 
     /// What the camera would rather show: 3 for a blockhead on the move or at a task, 2 for one that waits at a
@@ -2362,6 +2405,7 @@ pub(crate) struct Agent {
     elsewhere: AtomicU32,
     tilt: Mutex<Option<Tilt>>,
     dealing: Mutex<Option<Dealing>>,
+    sleepers: Mutex<Vec<Sleeper>>,
 }
 
 impl Agent {
@@ -2387,6 +2431,7 @@ impl Agent {
             elsewhere: AtomicU32::new(0),
             tilt: Mutex::new(None),
             dealing: Mutex::new(None),
+            sleepers: Mutex::new(Vec::new()),
         };
         let target = |s: &str| Target::parse(s).expect("valid target");
         let world = agent.world.clone();
@@ -2424,7 +2469,8 @@ impl Agent {
     }
 
     fn scene<'a>(&'a self, c: &'a mut Cpu, world: u32, vm: &'a Vm) -> Scene<'a> {
-        Scene { game: &self.game, objc: &self.objc, c, world, tilt: &self.tilt, dealing: &self.dealing, vm }
+        let (tilt, dealing, sleepers) = (&self.tilt, &self.dealing, &self.sleepers);
+        Scene { game: &self.game, objc: &self.objc, c, world, tilt, dealing, sleepers, vm }
     }
 
     /// Holds the lean a `steer` asked for, frame by frame (other input writes the same numbers), until its time is up.
@@ -2451,6 +2497,7 @@ impl Agent {
         if world != 0 {
             self.keep_tilt(&mut self.scene(c, world, vm));
             self.scene(c, world, vm).keep_dealing();
+            self.scene(c, world, vm).hide_panels_of_the_woken();
         }
         self.server.inbox().serve(|command| {
             if world == 0 {

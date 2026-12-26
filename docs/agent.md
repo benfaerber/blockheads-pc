@@ -38,7 +38,9 @@ bhpc-run agent take 0 5                   # move 5 items of chest slot 0 into th
 A blockhead gets tired: every dig, chop and placed block costs energy, and one whose `energy` (in `status`) is near 0
 barely moves until it has slept. `sleep` works once the blockhead is tired (it was refused at energy 0.70 and
 accepted at 0.59) and stands on the ground; the blockhead wakes up by itself when rested. Left alone at energy 0 it
-lies down by itself.
+lies down by itself. When a sleeper wakes the game shows that blockhead's own panel (health, hunger, Meditate), as
+for a player who tapped the blockhead to send it to bed; for a blockhead that `sleep` put to bed the panel is
+hidden again at once, since no command is the tap elsewhere that would close it.
 `status` also gives what a player reads off the screen:
 
 - `notice`: the message the game shows at the top of the screen (a tip, or why the selected blockhead is slow: "...
