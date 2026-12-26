@@ -112,7 +112,9 @@ and a car that runs off a track's end falls off and lies there as an item. A rai
 solid block under it. `look` marks air in front of a back wall with a comma and names the wall's blocks in the legend; a tree's tiles read
 `leaves` and `tree trunk` with what they give. Its lists tell what the game shows on such things: a sign's `text`,
 what a working bench is `making` (item, `left`, `done` from 0 to 1, `seconds_left`), a machine's `electricity` and
-how much a flywheel has `stored`, an animal's `name`, whether it is `tame` and its `fullness`, a tree's `fruit`. A
+how much a flywheel has `stored`, an animal's `name`, whether it is `tame`, its `fullness`, its `breed` with the
+`breed_number` the game keeps (a donkey's 12 and up are unicorns), its `age_minutes` and whether it `can_mate`
+(grown up, 15 minutes for a donkey, and not just mated), a tree's `fruit`. A
 door reads `wooden door (closed)` or `(open, not solid)`; shut, its tile holds the block behind it, which is what
 `look` showed before. Blockheads open doors themselves on their way, but only walk through one whose bottom tile is
 level with the floor on both sides. `status` gives
@@ -153,7 +155,8 @@ the blockhead holds what it held before, as a player does who changes tools betw
 `attack X Y` is a tap on an animal: the nearest one within 8 tiles of that tile (they move while a caller thinks) is
 followed and struck once with the held item; `look` lists each animal's `health` (1 down to 0), so a caller sees the
 hit land. A flint spear takes two strikes for a drop bear. With the animal's food or shears held the game feeds or
-shears instead, as it does for a player. Entries the game sells
+shears instead, as it does for a player, and the answer's `action` says which: `strike the donkey`, `feed the
+donkey`, `ride`, `catch` (a cage held), `milk or shear`. Entries the game sells
 for money are listed but cannot be made this way. A recipe that costs time crystals is paid from the player's own
 count (the number in the corner of the screen, `time_crystals` in `status`), which is what the recipe shows as carried.
 

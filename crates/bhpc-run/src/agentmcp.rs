@@ -52,7 +52,7 @@ with its kind and height and each crop with its kind and whether it flowers, at 
 what stands in a tile too: a ladder, a door, a window, a lantern, a fire. A comma is air in front of a back wall (the \
 legend names the wall's blocks): a room with back walls is shelter, a dot is open air. A tree's tiles read leaves and \
 tree trunk, with what they give. An object tells more where the game shows more: a sign its text, a working bench what \
-it is making and how far it is, a machine its electricity. An animal tells its name, whether it is tame and its fullness. A door reads open or closed: a blockhead walks through \
+it is making and how far it is, a machine its electricity. An animal tells its name, whether it is tame, its fullness, its breed (breed_number 12 and up is a unicorn for a donkey), its age_minutes and whether it can_mate. A door reads open or closed: a blockhead walks through \
 a door by itself when the door's bottom tile is level with the floor on both sides. A tree tells the fruit it bears. \
 A rail reads as the game shapes it: rail (level), rail sloping up to the east or west, rail at the foot of a slope. \
 tracks lists the rails in view as lines, each from its west end to its east end with its number of rails: rails in \

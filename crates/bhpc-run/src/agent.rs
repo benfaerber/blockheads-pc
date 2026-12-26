@@ -1291,9 +1291,17 @@ impl Scene<'_> {
         if self.objc.send(self.c, blockhead, QUEUE, &args) & 0xff == 0 {
             return Err(format!("the game refused: the blockhead cannot reach the {kind} at x={ax} y={ay}"));
         }
+        let deed = match interaction {
+            10 => "strike",
+            12 => "ride",
+            19 => "catch",
+            25 => "feed",
+            27 => "milk or shear",
+            _ => "go after",
+        };
         Ok(json!({
             "queued": true,
-            "action": format!("go after the {kind} (interaction {interaction})"),
+            "action": format!("{deed} the {kind} (interaction {interaction})"),
             "x": ax,
             "y": ay,
             "health": self.float(animal, "healthFraction"),
@@ -1302,7 +1310,7 @@ impl Scene<'_> {
     }
 
     /// An animal as a player sees it: its kind, health and, for the game's animals, the name over its head, whether
-    /// it is tame and how well fed it is.
+    /// it is tame, how well fed it is and what its panel tells of its breed and age.
     fn creature_told(&mut self, animal: u32, kind: String, x: i32, y: i32) -> Value {
         let mut told = json!({ "x": x, "y": y, "kind": kind, "health": self.float(animal, "healthFraction") });
         let npc = self.objc.class(self.c, "NPC");
@@ -1311,6 +1319,11 @@ impl Scene<'_> {
             told["name"] = json!(Some(self.objc.string(self.c, name)).filter(|name| !name.is_empty()));
             told["tame"] = json!(self.flag(animal, "tamed"));
             told["fullness"] = json!(self.float(animal, "fullnessFraction"));
+            let breed = self.objc.send(self.c, animal, "breedString", &[]);
+            told["breed"] = json!(Some(self.objc.string(self.c, breed)).filter(|breed| !breed.is_empty()));
+            told["breed_number"] = json!(self.objc.send(self.c, animal, "breed", &[]) & 0xffff);
+            told["age_minutes"] = json!((self.float(animal, "age") / 6.0).round() / 10.0);
+            told["can_mate"] = json!(self.flag(animal, "canMate"));
         }
         told
     }
