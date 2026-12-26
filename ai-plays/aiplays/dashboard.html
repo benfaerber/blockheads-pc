@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#060d2b">
+<title>Can AI play Blockheads?</title>
+<style>
+  :root { --back: #060d2b; --panel: #0c1a4d; --edge: #2a3f8f; --ink: #f2f5ff; --dim: #9fb0e6; --track: rgba(255, 255, 255, 0.14); }
+  html, body { margin: 0; background: var(--back); }
+  body { font: 15px/1.4 ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace; color: var(--ink); }
+  main { max-width: 900px; margin: 0 auto; padding: 0 0 24px; }
+  #picture { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; object-fit: contain; }
+  section { margin: 10px 10px 0; padding: 12px 14px; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; }
+  h1 { margin: 0 0 6px; font-size: 15px; letter-spacing: 0.06em; text-transform: uppercase; }
+  #clock { display: flex; justify-content: space-between; font-size: 26px; font-variant-numeric: tabular-nums; }
+  #clock span:last-child { color: var(--dim); font-size: 15px; align-self: flex-end; }
+  .track { height: 8px; background: var(--track); border-radius: 4px; overflow: hidden; }
+  .fill { height: 100%; width: 0; background: #7fd0ff; border-radius: 4px; transition: width 0.8s; }
+  #state { margin: 8px 0 0; color: var(--dim); min-height: 1.4em; }
+  .vital { display: grid; grid-template-columns: 96px 1fr 44px; gap: 8px; align-items: center; margin: 4px 0; }
+  .vital b { font-weight: 400; color: var(--dim); }
+  .vital i { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+  .low .fill { background: #ff8a7a; }
+  h2 { margin: 0 0 6px; font-size: 13px; font-weight: 400; color: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; }
+  #doing { min-height: 1.4em; overflow-wrap: anywhere; }
+  #thoughts { margin: 0; padding: 0; list-style: none; }
+  #thoughts li { margin: 0 0 10px; overflow-wrap: anywhere; }
+  #thoughts li time { display: block; color: var(--dim); font-size: 12px; }
+  #thoughts li.event { color: #ffd98a; }
+  #counts { color: var(--dim); font-size: 13px; margin-top: 6px; }
+  #older { display: block; width: 100%; margin: 4px 0 0; padding: 12px; font: inherit; color: var(--ink); background: var(--back); border: 1px solid var(--edge); border-radius: 8px; }
+  #older:disabled { color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <img id="picture" alt="The game as it looks now">
+  <section>
+    <h1>Can AI play Blockheads?</h1>
+    <div id="clock"><span id="played">0:00:00</span><span id="total"></span></div>
+    <div class="track"><div class="fill" id="progress"></div></div>
+    <div id="state"></div>
+    <div id="counts"></div>
+  </section>
+  <section id="vitals"></section>
+  <section>
+    <h2>Doing</h2>
+    <div id="doing"></div>
+  </section>
+  <section>
+    <h2>Thinking</h2>
+    <ul id="thoughts"></ul>
+    <button id="older" type="button">Earlier thoughts</button>
+  </section>
+</main>
+<script>
+  var VITALS = [["health", "Health"], ["fullness", "Food"], ["energy", "Energy"], ["happiness", "Happiness"]];
+  var feed = null, heard = 0;
+  var said = {}, shown = "";
+
+  function remember(entries) {
+    entries.forEach(function (e) { if (e.kind !== "action") said[e.n] = e; });
+  }
+
+  function thoughts() {
+    var all = Object.keys(said).map(function (key) { return said[key]; });
+    all.sort(function (a, b) { return b.n - a.n; });
+    var mark = all.length + " " + (all.length ? all[0].n + " " + all[all.length - 1].n : "");
+    if (mark === shown) return all;
+    shown = mark;
+    var list = document.getElementById("thoughts");
+    list.replaceChildren();
+    all.forEach(function (e) {
+      var item = element("li", undefined, e.kind === "event" ? "event" : "");
+      item.appendChild(element("time", clock(e.played)));
+      item.appendChild(document.createTextNode(e.text));
+      list.appendChild(item);
+    });
+    return all;
+  }
+
+  function earlier() {
+    var button = document.getElementById("older");
+    var all = thoughts();
+    var from = all.length ? "&before=" + all[all.length - 1].n : "";
+    button.disabled = true;
+    fetch("/thoughts.json?count=40" + from).then(function (reply) { return reply.json(); }).then(function (data) {
+      remember(data.entries);
+      thoughts();
+      button.disabled = data.entries.length === 0;
+      button.textContent = data.entries.length ? "Earlier thoughts" : "That is the beginning of the run";
+    }).catch(function () { button.disabled = false; });
+  }
+
+  function clock(seconds) {
+    var s = Math.max(0, Math.floor(seconds));
+    var two = function (n) { return (n < 10 ? "0" : "") + n; };
+    return Math.floor(s / 3600) + ":" + two(Math.floor(s % 3600 / 60)) + ":" + two(s % 60);
+  }
+
+  function element(tag, text, name) {
+    var node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (name) node.className = name;
+    return node;
+  }
+
+  function vitalRow(label, value) {
+    var share = Math.round(Math.min(1, Math.max(0, value)) * 100) + "%";
+    var row = element("div", undefined, "vital" + (value < 0.25 ? " low" : ""));
+    var track = element("div", undefined, "track");
+    var fill = element("div", undefined, "fill");
+    fill.style.width = share;
+    track.appendChild(fill);
+    row.appendChild(element("b", label));
+    row.appendChild(track);
+    row.appendChild(element("i", share));
+    return row;
+  }
+
+  function draw() {
+    if (!feed) return;
+    var playing = feed.state === "playing";
+    var played = feed.played + (playing ? (Date.now() - heard) / 1000 : 0);
+    document.getElementById("played").textContent = clock(Math.min(played, feed.total));
+    document.getElementById("total").textContent = "of " + clock(feed.total);
+    document.getElementById("progress").style.width = Math.min(100, played / feed.total * 100) + "%";
+  }
+
+  function show(data) {
+    feed = data;
+    heard = Date.now();
+    var v = data.vitals;
+    var where = v ? v.name + " at " + v.x + ", " + v.y + (v.asleep ? " (asleep)" : "") + ", holding " + v.holding : "";
+    document.getElementById("state").textContent = data.state === "playing" ? where : data.state;
+    var vitals = document.getElementById("vitals");
+    vitals.replaceChildren();
+    vitals.hidden = !v;
+    if (v) VITALS.forEach(function (pair) { vitals.appendChild(vitalRow(pair[1], v[pair[0]])); });
+    var actions = data.entries.filter(function (e) { return e.kind === "action"; });
+    document.getElementById("doing").textContent = actions.length ? actions[actions.length - 1].text : "";
+    remember(data.entries);
+    thoughts();
+    var counts = data.counts || {};
+    document.getElementById("counts").textContent = (counts.action || 0).toLocaleString() + " actions, " + (counts.thought || 0).toLocaleString() + " thoughts";
+    draw();
+  }
+
+  function poll() {
+    fetch("/feed.json").then(function (reply) { return reply.json(); }).then(show).catch(function () {});
+  }
+
+  function look() {
+    var next = new Image();
+    next.onload = function () { document.getElementById("picture").src = next.src; };
+    next.src = "/picture.jpg?" + Date.now();
+  }
+
+  document.getElementById("older").addEventListener("click", earlier);
+  poll();
+  look();
+  setInterval(poll, 2000);
+  setInterval(look, 4000);
+  setInterval(draw, 250);
+</script>
+</body>
+</html>

@@ -1,0 +1,396 @@
+{
+ "slow": 3,
+ "lead": 60,
+ "moments": [
+  {
+   "at": "0:01:10",
+   "captions": [
+    {
+     "kind": "title",
+     "text": "CAN AI PLAY\nTHE BLOCKHEADS?",
+     "seconds": 4
+    }
+   ]
+  },
+  {
+   "at": "0:00:40",
+   "captions": [
+    {
+     "kind": "goal",
+     "text": "Make a new world and play the game for 12 hours.",
+     "seconds": 5
+    },
+    {
+     "kind": "ai",
+     "text": "I'm getting up, taking the spade and digging my first dirt just to the right.",
+     "seconds": 6
+    }
+   ]
+  },
+  {
+   "at": "0:16:49",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "The shell is closed: a stone house with a roof and a door, and the mine entrance inside. I'm standing on my own roof, taking in the view.",
+     "seconds": 8
+    }
+   ]
+  },
+  {
+   "at": "0:46:32",
+   "captions": [
+    {
+     "kind": "trouble",
+     "text": "The game has stopped answering. I can't tell from here whether it's frozen, loading or closed, and I have no tool to restart it.",
+     "seconds": 8
+    }
+   ]
+  },
+  {
+   "at": "2:01:24",
+   "captions": [
+    {
+     "kind": "goal",
+     "text": "Tell the AI to make more baskets.",
+     "seconds": 5
+    }
+   ]
+  },
+  {
+   "at": "2:07:22",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "He's asleep, under the light of his own lighthouse.",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "2:15:17",
+   "captions": [
+    {
+     "kind": "ask",
+     "text": "Why doesn't it make a stone pickaxe?",
+     "seconds": 5
+    },
+    {
+     "kind": "ai",
+     "text": "I don't have a good reason, it was habit. A stone pickaxe costs one stick and five stone, I'm carrying 77 stone, and there's even one unused in my chest at home.",
+     "seconds": 10
+    }
+   ]
+  },
+  {
+   "at": "4:08:12",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "Welcome, ROBERT! Christopher will be the miner, Robert the builder and farmer.",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "5:23:48",
+   "captions": [
+    {
+     "kind": "oops",
+     "text": "Oops, carrots aren't yak food. He bonked it with the carrot instead, sorry yak!",
+     "seconds": 8
+    }
+   ]
+  },
+  {
+   "at": "6:26:24",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "LAND! After nearly 300 tiles of ocean, Christopher reaches an unknown shore.",
+     "seconds": 8
+    }
+   ]
+  },
+  {
+   "at": "6:55:18",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "HE'S RIDING! Christopher is on the donkey! Hours after we crafted the carrot on a stick, it has paid off.",
+     "seconds": 8
+    }
+   ]
+  },
+  {
+   "at": "7:33:07",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "The silhouette of the Marble Palace stands: two slabs, a roof and a stepped dome!",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "8:18:54",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "Welcome, CHARLES! Freshly warped in, full of food and energy. He'll be the gardener.",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "9:15:17",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "A golden pickaxe! From a bare-handed start to solid gold tools.",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "10:45:59",
+   "captions": [
+    {
+     "kind": "oops",
+     "text": "Oops: Charles built the pier over his own head, and he's standing in the water underneath!",
+     "seconds": 8
+    }
+   ]
+  },
+  {
+   "at": "12:00:00",
+   "captions": [
+    {
+     "kind": "goal",
+     "text": "Go another 12 hours, with the goal of getting electricity and discovering the four poles of the earth.",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "12:08:30",
+   "captions": [
+    {
+     "kind": "goal",
+     "text": "Add to its goals: trains, and a network of buildings connected by train.",
+     "seconds": 5
+    },
+    {
+     "kind": "goal",
+     "text": "And fruit, and a greenhouse with every fruit, and make coffee.",
+     "seconds": 5
+    }
+   ]
+  },
+  {
+   "at": "14:19:41",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "The electric furnace is smelting bronze on generator power, so home now has two electric machines.",
+     "seconds": 8
+    }
+   ]
+  },
+  {
+   "at": "15:08:40",
+   "captions": [
+    {
+     "kind": "goal",
+     "text": "Make a new building to be a storage room and put sorted items in it.",
+     "seconds": 4
+    },
+    {
+     "kind": "win",
+     "text": "The storage house is finished except for the words on the signs: seven chests, a red gable roof, a lantern.",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "15:16:43",
+   "captions": [
+    {
+     "kind": "goal",
+     "text": "Another goal: get a jetpack.",
+     "seconds": 5
+    }
+   ]
+  },
+  {
+   "at": "15:34:15",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "HE HAS IT! The North Pole Hat of Warmth, from the top of the pole at x = 0!",
+     "seconds": 7
+    },
+    {
+     "kind": "ai",
+     "text": "One step past the pole the counter jumped from x = 0 to x = 16381: the world really is a ring!",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "15:53:28",
+   "captions": [
+    {
+     "kind": "oops",
+     "text": "\"ROBERT HAS DIED AND IS NOW REGENERATING!\" So he comes back.",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "16:51:28",
+   "captions": [
+    {
+     "kind": "oops",
+     "text": "Oops: the sword hit the poor donkey instead, and the bear got one swipe in. Sorry, donkey.",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "16:58:40",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "The steam locomotive has run the whole first line, from HOME to the East Station palace: 300 tiles, start to finish, under its own steam!",
+     "seconds": 8
+    }
+   ]
+  },
+  {
+   "at": "18:00:23",
+   "captions": [
+    {
+     "kind": "oops",
+     "text": "Oh no: Christopher is still holding the coconuts, so he may be planting palms along my railway!",
+     "seconds": 7
+    },
+    {
+     "kind": "oops",
+     "text": "\"CHARLES HAS DIED AND IS NOW REGENERATING\": my fault, I left him eating within a scorpion's reach.",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "19:40:34",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "The Sunset Skirt of Happiness is ours! Third of the four poles.",
+     "seconds": 7
+    },
+    {
+     "kind": "win",
+     "text": "A COFFEE TREE! The one plant I have been hunting for eight hours stands twelve steps from the skirt.",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "20:20:18",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "Got them! The South Pole Boots of Speed are ours.",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "20:28:15",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "ENERGY 2.33! From 0.40 to 233 percent in a single cup! The home-made coffee works, and Charles is unstoppable.",
+     "seconds": 8
+    }
+   ]
+  },
+  {
+   "at": "20:30:13",
+   "captions": [
+    {
+     "kind": "oops",
+     "text": "Christopher woke up and stole the camera, and the boat only sails while filmed. Back to bed with him.",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "21:12:40",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "WE HAVE A JETPACK! Christopher eats a few mangos first (a pilot shouldn't fly hungry), then straps it on.",
+     "seconds": 7
+    },
+    {
+     "kind": "win",
+     "text": "HE FLIES! Christopher hovers ten tiles above the courtyard. That is the jetpack goal reached.",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "21:21:06",
+   "captions": [
+    {
+     "kind": "goal",
+     "text": "Let's do the unicorn.",
+     "seconds": 5
+    }
+   ]
+  },
+  {
+   "at": "21:24:19",
+   "captions": [
+    {
+     "kind": "oops",
+     "text": "Sorry, donkey: that was my fault, not Robert's. From now on he checks that the carrot is really in his hand before he goes near it.",
+     "seconds": 8
+    }
+   ]
+  },
+  {
+   "at": "21:31:10",
+   "captions": [
+    {
+     "kind": "win",
+     "text": "CAUGHT! Charles has a caged donkey lying at his feet, no taming needed. This changes everything.",
+     "seconds": 8
+    }
+   ]
+  },
+  {
+   "at": "21:48:08",
+   "captions": [
+    {
+     "kind": "ai",
+     "text": "The second foal is out, newborn, also breed 0.",
+     "seconds": 7
+    }
+   ]
+  },
+  {
+   "at": "21:55:00",
+   "captions": [
+    {
+     "kind": "title",
+     "text": "ELECTRICITY - FOUR POLES - RAILWAY\nCOFFEE - JETPACK\nUNICORN: TO BE CONTINUED",
+     "seconds": 6
+    }
+   ]
+  }
+ ]
+}

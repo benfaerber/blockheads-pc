@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Can AI play Blockheads?</title>
+<style>
+  :root { --panel: rgba(9, 22, 66, 0.88); --edge: #ffffff; --ink: #f2f5ff; --dim: #9fb0e6; --track: rgba(255, 255, 255, 0.14); }
+  html, body { margin: 0; background: transparent; }
+  body { font: 15px/1.35 ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace; color: var(--ink); }
+  #panel { box-sizing: border-box; width: 420px; margin: 12px; padding: 14px 16px; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
+  h1 { margin: 0 0 8px; font-size: 17px; letter-spacing: 0.06em; text-transform: uppercase; }
+  #clock { display: flex; justify-content: space-between; font-size: 22px; font-variant-numeric: tabular-nums; }
+  #clock span:last-child { color: var(--dim); font-size: 15px; align-self: flex-end; }
+  .track { height: 8px; background: var(--track); border-radius: 4px; overflow: hidden; }
+  .fill { height: 100%; width: 0; background: #7fd0ff; border-radius: 4px; transition: width 0.8s; }
+  #state { margin: 8px 0 10px; color: var(--dim); min-height: 1.35em; }
+  .vital { display: grid; grid-template-columns: 96px 1fr 44px; gap: 8px; align-items: center; margin: 3px 0; }
+  .vital b { font-weight: 400; color: var(--dim); }
+  .vital i { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+  .low .fill { background: #ff8a7a; }
+  h2 { margin: 12px 0 4px; font-size: 13px; font-weight: 400; color: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; }
+  #doing { min-height: 1.35em; }
+  #thoughts { margin: 0; padding: 0; list-style: none; }
+  #thoughts li { margin: 0 0 6px; opacity: 0.55; overflow-wrap: anywhere; }
+  #thoughts li:last-child { opacity: 1; }
+  #thoughts li.event { color: #ffd98a; }
+  #counts { margin-top: 8px; color: var(--dim); font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Can AI play Blockheads?</h1>
+  <div id="clock"><span id="played">0:00:00</span><span id="total"></span></div>
+  <div class="track"><div class="fill" id="progress"></div></div>
+  <div id="state"></div>
+  <div id="vitals"></div>
+  <h2>Doing</h2>
+  <div id="doing"></div>
+  <h2>Thinking</h2>
+  <ul id="thoughts"></ul>
+  <div id="counts"></div>
+</div>
+<script>
+  var VITALS = [["health", "Health"], ["fullness", "Food"], ["energy", "Energy"], ["happiness", "Happiness"]];
+  var feed = null, heard = 0;
+
+  function clock(seconds) {
+    var s = Math.max(0, Math.floor(seconds));
+    var two = function (n) { return (n < 10 ? "0" : "") + n; };
+    return Math.floor(s / 3600) + ":" + two(Math.floor(s % 3600 / 60)) + ":" + two(s % 60);
+  }
+
+  function element(tag, text, name) {
+    var node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (name) node.className = name;
+    return node;
+  }
+
+  function vitalRow(label, value) {
+    var row = element("div", undefined, "vital" + (value < 0.25 ? " low" : ""));
+    var track = element("div", undefined, "track");
+    var fill = element("div", undefined, "fill");
+    fill.style.width = Math.round(Math.min(1, Math.max(0, value)) * 100) + "%";
+    track.appendChild(fill);
+    row.appendChild(element("b", label));
+    row.appendChild(track);
+    row.appendChild(element("i", Math.round(Math.min(1, Math.max(0, value)) * 100) + "%"));
+    return row;
+  }
+
+  function draw() {
+    if (!feed) return;
+    var playing = feed.state === "playing";
+    var played = feed.played + (playing ? (Date.now() - heard) / 1000 : 0);
+    document.getElementById("played").textContent = clock(Math.min(played, feed.total));
+    document.getElementById("total").textContent = "of " + clock(feed.total);
+    document.getElementById("progress").style.width = Math.min(100, played / feed.total * 100) + "%";
+  }
+
+  function show(data) {
+    feed = data;
+    heard = Date.now();
+    var v = data.vitals;
+    var where = v ? v.name + " at " + v.x + ", " + v.y + (v.asleep ? " (asleep)" : "") + ", holding " + v.holding : "";
+    document.getElementById("state").textContent = data.state === "playing" ? where : data.state;
+    var vitals = document.getElementById("vitals");
+    vitals.replaceChildren();
+    if (v) VITALS.forEach(function (pair) { vitals.appendChild(vitalRow(pair[1], v[pair[0]])); });
+    var actions = data.entries.filter(function (e) { return e.kind === "action"; });
+    document.getElementById("doing").textContent = actions.length ? actions[actions.length - 1].text : "";
+    var said = data.entries.filter(function (e) { return e.kind !== "action"; }).slice(-4);
+    var list = document.getElementById("thoughts");
+    list.replaceChildren();
+    said.forEach(function (e) {
+      var text = e.text.length > 260 ? e.text.slice(0, 257) + "..." : e.text;
+      list.appendChild(element("li", text, e.kind === "event" ? "event" : ""));
+    });
+    var counts = data.counts || {};
+    document.getElementById("counts").textContent = (counts.action || 0).toLocaleString() + " actions, " + (counts.thought || 0).toLocaleString() + " thoughts";
+    draw();
+  }
+
+  function poll() {
+    fetch("/feed.json").then(function (reply) { return reply.json(); }).then(show).catch(function () {});
+  }
+
+  poll();
+  setInterval(poll, 1500);
+  setInterval(draw, 250);
+</script>
+</body>
+</html>
